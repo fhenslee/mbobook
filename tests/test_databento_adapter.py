@@ -9,8 +9,8 @@ import pytest
 db = pytest.importorskip("databento")
 dbn = pytest.importorskip("databento_dbn")
 
-from fgh_lob.databento import iter_events, to_event  # noqa: E402
-from fgh_lob.event import MboEvent  # noqa: E402
+from mbobook.databento import iter_events, to_event  # noqa: E402
+from mbobook.event import MboEvent  # noqa: E402
 
 
 def msg(

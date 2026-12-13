@@ -6,8 +6,8 @@ import pickle
 
 import pytest
 
-from fgh_lob.book import Book, BookError, LevelPair, Market, PriceLevel
-from fgh_lob.event import Action, MboEvent, Side
+from mbobook.book import Book, BookError, LevelPair, Market, PriceLevel
+from mbobook.event import Action, MboEvent, Side
 
 INST = 1
 PUB = 1

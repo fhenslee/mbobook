@@ -1,7 +1,7 @@
 """
 Pure-Python L3 limit order book reconstructed from market-by-order events.
 
-The book consumes :class:`~fgh_lob.event.MboEvent` records and follows the
+The book consumes :class:`~mbobook.event.MboEvent` records and follows the
 semantics of Databento's published limit-order-book example:
 https://databento.com/docs/examples/order-book/limit-order-book
 
@@ -21,8 +21,8 @@ Usage
 ::
 
     import databento as db
-    from fgh_lob.book import Market
-    from fgh_lob.databento import iter_events
+    from mbobook.book import Market
+    from mbobook.databento import iter_events
 
     market = Market()
     for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
@@ -39,7 +39,7 @@ from itertools import takewhile
 
 from sortedcontainers import SortedDict
 
-from fgh_lob.event import PRICE_SCALE, MboEvent
+from mbobook.event import PRICE_SCALE, MboEvent
 
 
 class BookError(ValueError):

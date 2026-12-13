@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import databento as db
 
-from fgh_lob.event import Action, MboEvent, Side
+from mbobook.event import Action, MboEvent, Side
 
 _F_LAST: int = int(db.RecordFlags.F_LAST)
 _F_TOB: int = int(db.RecordFlags.F_TOB)

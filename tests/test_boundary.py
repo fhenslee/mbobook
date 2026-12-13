@@ -7,9 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import fgh_lob
+import mbobook
 
-PACKAGE_DIR = Path(fgh_lob.__file__).parent
+PACKAGE_DIR = Path(mbobook.__file__).parent
 ADAPTERS = {"databento.py"}
 VENDORS = {"databento", "databento_dbn"}
 
@@ -37,8 +37,8 @@ def test_core_modules_do_not_import_vendors() -> None:
 
 def test_importing_package_does_not_load_databento() -> None:
     code = (
-        "import sys, fgh_lob; "
-        "from fgh_lob import Book, Market, MboEvent; "
+        "import sys, mbobook; "
+        "from mbobook import Book, Market, MboEvent; "
         "print(sorted(m for m in sys.modules if m.split('.')[0] in "
         f"{sorted(VENDORS)!r}))"
     )

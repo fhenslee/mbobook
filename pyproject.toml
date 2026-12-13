@@ -3,9 +3,9 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [project]
-name = "fgh_lob"
+name = "mbobook"
 version = "0.1.0.dev0"
-description = "L3 limit order book reconstruction and validation from Databento MBO data."
+description = "Limit order book reconstruction from market-by-order events. Includes a Databento MBO adapter."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -29,7 +29,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["python/fgh_lob"]
+packages = ["python/mbobook"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -57,7 +57,7 @@ select = ["E", "F", "W", "B", "UP", "SIM", "RUF"]
 python_version = "3.12"
 strict = true
 mypy_path = "python"
-packages = ["fgh_lob"]
+packages = ["mbobook"]
 
 [[tool.mypy.overrides]]
 module = ["databento", "databento.*", "sortedcontainers"]

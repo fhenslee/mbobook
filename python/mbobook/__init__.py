@@ -1,10 +1,10 @@
 """Limit order book reconstruction from market-by-order events.
 
 The core (``Book``, ``Market``, ``MboEvent``) has no vendor dependencies.
-Vendor adapters live in submodules, e.g. ``fgh_lob.databento``.
+Vendor adapters live in submodules, e.g. ``mbobook.databento``.
 """
 
-from fgh_lob.book import (
+from mbobook.book import (
     Book,
     BookError,
     LevelOrders,
@@ -13,7 +13,7 @@ from fgh_lob.book import (
     Order,
     PriceLevel,
 )
-from fgh_lob.event import PRICE_SCALE, Action, MboEvent, Side
+from mbobook.event import PRICE_SCALE, Action, MboEvent, Side
 
 __version__ = "0.1.0.dev0"
 
