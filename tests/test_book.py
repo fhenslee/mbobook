@@ -6,7 +6,7 @@ import pickle
 
 import pytest
 
-from fgh_lob.book import Book, BookError, Market, PriceLevel
+from fgh_lob.book import Book, BookError, LevelPair, Market, PriceLevel
 from fgh_lob.event import Action, MboEvent, Side
 
 INST = 1
@@ -87,6 +87,23 @@ def test_full_cancel_keeps_level_with_other_orders() -> None:
     )
     assert queue(book, "B", 100) == [(2, 3)]
     assert book.get_bid_level() == PriceLevel(100, 3, 1)
+
+
+def test_get_snapshot_levels_best_first() -> None:
+    book = book_with(
+        ev("A", "B", 1, 100, 5),
+        ev("A", "B", 2, 99, 4),
+        ev("A", "A", 3, 101, 7),
+    )
+    assert book.get_snapshot(3) == [
+        LevelPair(100, 5, 1, 101, 7, 1),
+        LevelPair(99, 4, 1, None, 0, 0),
+        LevelPair(),
+    ]
+
+
+def test_price_level_str_uses_core_scale() -> None:
+    assert str(PriceLevel(6_000_250_000_000, 8, 2)) == "   8 @ 6000.25 |  2 order(s)"
 
 
 # ---- modify ---------------------------------------------------------------

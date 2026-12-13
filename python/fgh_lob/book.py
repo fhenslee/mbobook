@@ -37,10 +37,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from itertools import takewhile
 
-import databento as db
 from sortedcontainers import SortedDict
 
-from fgh_lob.event import MboEvent
+from fgh_lob.event import PRICE_SCALE, MboEvent
 
 
 class BookError(ValueError):
@@ -92,8 +91,20 @@ class PriceLevel:
     count: int = 0
 
     def __str__(self) -> str:
-        price = self.price / db.FIXED_PRICE_SCALE
+        price = self.price / PRICE_SCALE
         return f"{self.size:4} @ {price:6.2f} | {self.count:2} order(s)"
+
+
+@dataclass(slots=True)
+class LevelPair:
+    """One depth level of both sides; prices are ``None`` when a side is empty."""
+
+    bid_px: int | None = None
+    bid_sz: int = 0
+    bid_ct: int = 0
+    ask_px: int | None = None
+    ask_sz: int = 0
+    ask_ct: int = 0
 
 
 @dataclass(slots=True)
@@ -192,11 +203,11 @@ class Book:
         level = self._get_level(order.price, order.side)
         return sum(o.size for o in takewhile(lambda o: o.order_id != id, level.orders))
 
-    def get_snapshot(self, level_count: int = 1) -> list[db.BidAskPair]:
-        """Return ``level_count`` levels of the book as ``BidAskPair`` objects."""
-        snapshots: list[db.BidAskPair] = []
+    def get_snapshot(self, level_count: int = 1) -> list[LevelPair]:
+        """Return ``level_count`` levels of the book, best first."""
+        snapshots: list[LevelPair] = []
         for level in range(level_count):
-            ba_pair = db.BidAskPair()
+            ba_pair = LevelPair()
             bid = self.get_bid_level(level)
             if bid:
                 ba_pair.bid_px = bid.price

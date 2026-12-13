@@ -11,13 +11,15 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    "databento>=0.60",
     "sortedcontainers>=2.4",
-    "platformdirs>=4.0",
 ]
 
 [project.optional-dependencies]
+databento = [
+    "databento>=0.60",
+]
 dev = [
+    "databento>=0.60",
     "pytest>=8",
     "mypy>=1.18",
     "ruff>=0.8",
