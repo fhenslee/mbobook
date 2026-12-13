@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Rust (Phase 3)
+target/
+
+# Market data must never be committed (vendor license).
+*.dbn
+*.dbn.zst
+*.npz
+*.parquet
+data/
+
+# Local env
+.env

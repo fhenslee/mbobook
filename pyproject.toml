@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fgh_lob"
+version = "0.1.0.dev0"
+description = "L3 limit order book reconstruction and validation from Databento MBO data."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "databento>=0.60",
+    "sortedcontainers>=2.4",
+    "platformdirs>=4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "mypy>=1.18",
+    "ruff>=0.8",
+    "black>=26.0",
+    "isort>=5.13",
+    "pre-commit>=4.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/fgh_lob"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "data: requires locally cached Databento data (skipped in CI)",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+src_paths = ["python", "tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["python", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "python"
+packages = ["fgh_lob"]
+
+[[tool.mypy.overrides]]
+module = ["databento", "databento.*", "sortedcontainers"]
+ignore_missing_imports = true
