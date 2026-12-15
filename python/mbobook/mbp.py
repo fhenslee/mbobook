@@ -14,9 +14,10 @@ specification:
 3. **Fills** (``F``) never publish.
 4. **Book changes** (``A`` / ``C`` / ``M`` / ``R``) publish only at the end of
    an exchange event (``is_last``), and only if the top ``depth`` levels
-   differ from those at the previous end of event. The update's side is the
-   side whose levels changed, or ``N`` if both did. Its action, price and size
-   are those of the ``is_last`` event.
+   differ from those at the previous end of event. The update's ``depth`` is
+   the shallowest level that changed, and its side is the side that changed at
+   that level, or ``N`` if both did; changes at deeper levels do not count. Its
+   action, price and size are those of the ``is_last`` event.
 5. **End-of-event markers** (``N`` with ``is_last``) close an event whose order
    events did not carry ``is_last``. They publish under rule 4, with the
    action, price and size of the event's last book change. Other ``N`` events
@@ -25,9 +26,8 @@ specification:
 The reference state ("previous end of event") is updated at every
 ``is_last`` event, whatever its action.
 
-Depth 1 is verified; depth > 1 uses the same rules and is unverified until
-checked against an MBP-10 reference. That includes the reported ``depth``
-field, which is the shallowest changed level.
+The same rules apply at every depth. The validation log records which depths,
+products and days have been checked.
 """
 
 from __future__ import annotations
@@ -61,11 +61,14 @@ def _ask(level: LevelPair) -> tuple[int | None, int, int]:
     return level.ask_px, level.ask_sz, level.ask_ct
 
 
-def _first_change(prev: Levels, now: Levels, bid: bool, ask: bool) -> int:
+def _first_change(prev: Levels, now: Levels) -> tuple[int, Side]:
+    """Index of the shallowest changed level, and the side that changed there."""
     for i, (p, n) in enumerate(zip(prev, now, strict=True)):
-        if (bid and _bid(p) != _bid(n)) or (ask and _ask(p) != _ask(n)):
-            return i
-    return 0
+        bid = _bid(p) != _bid(n)
+        ask = _ask(p) != _ask(n)
+        if bid or ask:
+            return i, "N" if (bid and ask) else ("B" if bid else "A")
+    raise ValueError("levels are identical")
 
 
 class MbpBuilder:
@@ -125,10 +128,8 @@ class MbpBuilder:
             event = change
         if prev is None:
             return self._update(event, event.side, 0, now)
-        bid = any(_bid(p) != _bid(n) for p, n in zip(prev, now, strict=True))
-        ask = any(_ask(p) != _ask(n) for p, n in zip(prev, now, strict=True))
-        side: Side = "N" if (bid and ask) else ("B" if bid else "A")
-        return self._update(event, side, _first_change(prev, now, bid, ask), now)
+        depth, side = _first_change(prev, now)
+        return self._update(event, side, depth, now)
 
     @staticmethod
     def _update(event: MboEvent, side: Side, depth: int, levels: Levels) -> MbpUpdate:

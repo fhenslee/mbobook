@@ -182,3 +182,24 @@ def test_trade_before_end_marker_does_not_replace_the_change() -> None:
     assert b.apply(ev("F", "B", PX, 1, oid=1, last=False)) is None
     u = b.apply(ev("N", "N", None, 0, oid=0))
     assert u is not None and (u.action, u.side, u.price) == ("C", "B", PX)
+
+
+def test_side_comes_from_the_shallowest_changed_level_only() -> None:
+    b = MbpBuilder(depth=2)
+    b.apply(ev("A", "B", PX, 5, oid=1))
+    b.apply(ev("A", "A", PX + TICK, 3, oid=2))
+    b.apply(ev("A", "A", PX + 2 * TICK, 3, oid=3))
+    # Bid changes at level 0 and ask at level 1: the deeper change is ignored.
+    assert b.apply(ev("C", "B", PX, 1, oid=1, last=False)) is None
+    u = b.apply(ev("C", "A", PX + 2 * TICK, 1, oid=3))
+    assert u is not None and (u.side, u.depth) == ("B", 0)
+    assert u.levels[1].ask_sz == 2
+
+
+def test_side_is_n_when_both_sides_change_at_a_deeper_shallowest_level() -> None:
+    b = MbpBuilder(depth=2)
+    b.apply(ev("A", "B", PX, 5, oid=1))
+    b.apply(ev("A", "A", PX + TICK, 3, oid=2))
+    assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
+    u = b.apply(ev("A", "A", PX + 2 * TICK, 1, oid=4))
+    assert u is not None and (u.side, u.depth) == ("N", 1)
