@@ -175,13 +175,66 @@ def test_end_marker_does_not_reuse_an_earlier_events_change() -> None:
     assert b.apply(ev("A", "B", PX - TICK, 1, oid=4)) is None
 
 
-def test_trade_before_end_marker_does_not_replace_the_change() -> None:
+def test_trade_resets_the_reference_state() -> None:
     b = seeded()
+    # The bid change is already visible in the trade record, so only the ask
+    # change counts at the end of the event.
     assert b.apply(ev("C", "B", PX, 1, oid=1, last=False)) is None
     assert b.apply(ev("T", "A", PX, 1, oid=9, last=False)) is not None
+    u = b.apply(ev("C", "A", PX + TICK, 1, oid=2))
+    assert u is not None and u.side == "A"
+
+
+def test_closing_record_repeats_the_held_record_from_an_earlier_event() -> None:
+    b = seeded()
+    # A deep add held by a marker, then a deep add that ends its own event.
+    assert b.apply(ev("A", "B", PX - TICK, 4, oid=3, last=False)) is None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+    assert b.apply(ev("A", "B", PX - 2 * TICK, 1, oid=4)) is None
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
+    u = b.apply(ev("N", "N", None, 0, oid=0))
+    assert u is not None
+    assert (u.action, u.side, u.price, u.size) == ("A", "B", PX - TICK, 4)
+    assert u.depth == 0 and u.levels == (LevelPair(PX, 5, 1, PX + TICK, 3, 1),)
+
+
+def test_closing_record_can_repeat_a_fill() -> None:
+    b = seeded()
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
     assert b.apply(ev("F", "B", PX, 1, oid=1, last=False)) is None
     u = b.apply(ev("N", "N", None, 0, oid=0))
-    assert u is not None and (u.action, u.side, u.price) == ("C", "B", PX)
+    assert u is not None and (u.action, u.side, u.price) == ("F", "B", PX)
+
+
+def test_no_closing_record_when_a_deeper_level_changed() -> None:
+    b = seeded()
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
+    assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+
+
+def test_closing_record_ignores_changes_below_ten_levels() -> None:
+    b = seeded()
+    for i in range(1, 10):
+        b.apply(ev("A", "B", PX - i * TICK, 1, oid=100 + i))
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
+    assert b.apply(ev("A", "B", PX - 10 * TICK, 1, oid=200, last=False)) is None
+    u = b.apply(ev("N", "N", None, 0, oid=0))
+    assert u is not None and (u.action, u.price) == ("A", PX - 10 * TICK)
+
+
+def test_no_closing_record_without_a_marker_or_a_trade() -> None:
+    b = seeded()
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
+    assert b.apply(ev("M", "B", PX, 5, oid=1)) is None  # ends its own event
+    assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None  # no trade this event
+
+
+def test_no_closing_record_before_anything_is_held() -> None:
+    b = seeded()
+    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
 
 
 def test_side_comes_from_the_shallowest_changed_level_only() -> None:
