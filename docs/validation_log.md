@@ -101,3 +101,23 @@ These rules are now `mbobook.mbp.MbpBuilder`, with one synthetic test per rule i
 **If a test fails.** It is logged as FAIL with its first differences, and the cause is diagnosed. Changing a rule in response starts a new development iteration on the failing day. Claiming the changed rules generalize would then need another unused held-out day, registered separately.
 
 **Scope of the D10 / H10 claims.** The MBP-10 rules are the MBP-1 rules applied to the top 10 levels. The `depth` field is set to the shallowest changed level. Both are predictions, not fits. D10 tests the predictions on the day the MBP-1 rules came from; H10 tests them on a held-out day.
+
+## 2026-12-14: Results — held-out MBP-1 (H1, H2)
+
+Code was frozen at `7f9ea46`; each test was run once. Total spent: $6.89 of the $7.00 cap.
+
+| Test | Generated | Reference | Differing | Fields that differ | Result |
+|---|---:|---:|---:|---|---|
+| H1 ES MBP-1 2026-02-06 | 10,307,626 | 10,307,626 | 778 | `sequence`, `ts_recv`, `ts_in_delta` | **FAIL** |
+| H2 NQ MBP-1 2026-01-09 | 9,417,340 | 9,417,340 | 77,869 | `sequence`, `ts_recv`, (77,830) `ts_in_delta` | **FAIL** |
+
+**What matched on both days.**
+- Record counts are equal.
+- No record differs in `action`, `side`, `price`, `size`, `flags`, `depth` or any level field.
+- So the emission rules and the reconstructed book held. The only differences are in the packet header fields copied from MBO.
+
+**Example.** In the first difference on each day, the reference row has the same `ts_event` and a sequence one higher than the MBO record we copied from, and a later `ts_recv`. Databento seems to take these header fields from a different MBO record (probably a later packet) than the F_LAST record.
+
+The cause is undiagnosed. Under the registration this is a FAIL. Fixing it would be a new development iteration and would need a new held-out day.
+
+D10 and H10 (MBP-10) were still running when the session paused, so they have no results yet.
