@@ -220,3 +220,17 @@ This rule was written after seeing the V1 and V2 failures.
 **Pass rule for each test.** Equal record counts and 0 differing records.
 
 **Scope.** All three are development days. Passing shows that one set of rules reproduces all three; it is not held-out evidence. If all three pass, the code is frozen and a held-out day is registered with its cost before any purchase.
+
+## 2026-12-15: Results — end-of-event `N` rule (E1, E2, E3)
+
+Run once each, on commit `d7d2965`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| E1 ES 2025-12-01, old vintage | 9,336,159 | 9,336,159 | 0 | **PASS** |
+| E2 ES 2026-02-06, fresh MBO | 10,307,626 | 10,307,626 | 0 | **PASS** |
+| E3 NQ 2026-01-09, fresh MBO | 9,417,340 | 9,417,340 | 0 | **PASS** |
+
+One set of rules now reproduces Databento's MBP-1 on all three development days, 29,061,125 records in total, in both file vintages.
+
+**Scope.** This is still development evidence: the `N` rule was written after inspecting two of these days. H1, H2, V1 and V2 remain FAIL. The rules are now frozen at `d7d2965` for held-out testing.
