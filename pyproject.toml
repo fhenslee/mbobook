@@ -8,6 +8,7 @@ version = "0.1.0.dev0"
 description = "Limit order book reconstruction from market-by-order events. Includes a Databento MBO adapter."
 readme = "README.md"
 license = "MIT"
+authors = [{ name = "Forrest G. Henslee" }]
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
