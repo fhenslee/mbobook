@@ -234,3 +234,25 @@ Run once each, on commit `d7d2965`. Cost: $0.
 One set of rules now reproduces Databento's MBP-1 on all three development days, 29,061,125 records in total, in both file vintages.
 
 **Scope.** This is still development evidence: the `N` rule was written after inspecting two of these days. H1, H2, V1 and V2 remain FAIL. The rules are now frozen at `d7d2965` for held-out testing.
+
+## 2026-12-15: Results — MBP-10 (D10, H10)
+
+Run once each, on the rules frozen at `7f9ea46` (before the `N` rule). Both used the MBO files from before Databento's August 2026 modification.
+
+| Test | Generated | Reference | Differing | `side` | Header fields | Result |
+|---|---:|---:|---:|---:|---:|---|
+| D10 ES 2025-12-01 | 11,459,437 | 11,459,437 | 2,639 | 1,912 | 738 | **FAIL** |
+| H10 ES 2026-02-06 | 13,310,146 | 13,310,146 | 4,327 | 3,478 | 855 | **FAIL** |
+
+Header fields are `sequence`, `ts_recv` and `ts_in_delta`. Some records differ in both `side` and the header. Record counts, `action`, `price`, `size`, `flags`, `depth` and all ten levels match everywhere.
+
+**Header differences: the D10 prediction was partly right.** They do appear on the development day, as predicted, which supports the file-vintage explanation. The prediction said *only* header fields would differ, and `side` differs too. H10's 855 is the number of `N` records Databento added to that day's MBO.
+
+**`side` differences: a wrong rule at depth > 1.** The rule sets `side` to `N` if both sides changed anywhere in the top 10 levels. A check on the two reference files alone, comparing each book-change record with the previous one, gives:
+
+| Rule for `side` | Wrong, 2025-12-01 | Wrong, 2026-02-06 |
+|---|---:|---:|
+| Any of the ten levels (current) | 1,912 | 3,478 |
+| Shallowest changed level only | 0 | 0 |
+
+The two rules are identical at depth 1, so no MBP-1 result is affected. The rule has not been changed yet. Both days are now development days for MBP-10.
