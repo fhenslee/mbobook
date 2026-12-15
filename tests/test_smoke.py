@@ -1,5 +1,5 @@
-import fgh_lob
+import mbobook
 
 
 def test_version() -> None:
-    assert fgh_lob.__version__
+    assert mbobook.__version__
