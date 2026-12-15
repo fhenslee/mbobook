@@ -256,3 +256,13 @@ Header fields are `sequence`, `ts_recv` and `ts_in_delta`. Some records differ i
 | Shallowest changed level only | 0 | 0 |
 
 The two rules are identical at depth 1, so no MBP-1 result is affected. The rule has not been changed yet. Both days are now development days for MBP-10.
+
+## 2026-12-15: Registration — shallowest-level `side` rule, and the MBP-10 development check (F10)
+
+**Rule change (a new development iteration).** In rule 4, `side` is taken from the shallowest changed level only: the side that changed at that level, or `N` if both changed there. `depth` is the index of that level, as before. At depth 1 this is the same rule, so MBP-1 output cannot change.
+
+**Test.** F10 generates MBP-10 from the fresh ES.n.0 2026-02-06 MBO file and compares it with H10's reference. Both files are already owned, so the cost is $0.
+
+**Pass rule.** Equal record counts and 0 differing records.
+
+**Scope.** This is a development day: the rule was found on this reference file. If F10 passes, the code is frozen and held-out MBP-1 and MBP-10 tests are registered before any purchase. If it fails, nothing is bought.
