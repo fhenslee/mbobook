@@ -194,6 +194,24 @@ def test_tob_undefined_price_clears_side() -> None:
     assert book.bbo() == (None, PriceLevel(101, 200, 0))
 
 
+def test_tob_placeholder_coexists_with_real_orders_at_level() -> None:
+    book = book_with(
+        ev("A", "B", 0, 100, 200, is_tob=True),
+        ev("A", "B", 1, 100, 5),
+        ev("A", "B", 2, 100, 3),
+        ev("C", "B", 1, 100, 5),
+    )
+    assert queue(book, "B", 100) == [(0, 200), (2, 3)]
+    assert book.get_bid_level() == PriceLevel(100, 203, 1)
+    assert book.get_queue_pos(2) == 200
+
+
+def test_level_orders_property_is_a_copy() -> None:
+    book = book_with(ev("A", "B", 1, 100, 5))
+    book.bids[100].orders.clear()
+    assert queue(book, "B", 100) == [(1, 5)]
+
+
 # ---- errors -----------------------------------------------------------------
 
 

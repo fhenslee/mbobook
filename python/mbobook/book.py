@@ -46,6 +46,10 @@ class BookError(ValueError):
     """An event is inconsistent with the current state of the book."""
 
 
+TOB_KEY: int = -1
+"""Queue key of a top-of-book placeholder; real order IDs are non-negative."""
+
+
 # Module-level factories so that Market instances are picklable across
 # multiprocessing boundaries (lambdas are not picklable).
 def _make_book_dict() -> defaultdict[int, Book]:
@@ -112,18 +116,29 @@ class LevelOrders:
     """
     All resting orders at a single price level, in priority order.
 
+    ``queue`` is an insertion-ordered ``dict`` keyed by order ID, so
+    insertion order *is* priority order: assigning to an existing key keeps
+    its place, and pop + re-insert moves an order to the back. Cancels and
+    modifies are therefore O(1) instead of a scan of the level. A top-of-book
+    placeholder (which carries no real order ID) is keyed by ``TOB_KEY``.
+
     Maintains running ``agg_size`` and ``agg_count`` to avoid linear scans
     when querying the BBO. ``agg_count`` excludes top-of-book placeholder
     orders, which do not correspond to individual orders.
     """
 
     price: int
-    orders: list[Order] = field(default_factory=list, compare=False)
+    queue: dict[int, Order] = field(default_factory=dict, compare=False)
     agg_size: int = 0
     agg_count: int = 0
 
     def __bool__(self) -> bool:
-        return bool(self.orders)
+        return bool(self.queue)
+
+    @property
+    def orders(self) -> list[Order]:
+        """Resting orders in priority order (a copy)."""
+        return list(self.queue.values())
 
     @property
     def level(self) -> PriceLevel:
@@ -201,7 +216,9 @@ class Book:
         if order is None:
             return None
         level = self._get_level(order.price, order.side)
-        return sum(o.size for o in takewhile(lambda o: o.order_id != id, level.orders))
+        return sum(
+            o.size for o in takewhile(lambda o: o.order_id != id, level.queue.values())
+        )
 
     def get_snapshot(self, level_count: int = 1) -> list[LevelPair]:
         """Return ``level_count`` levels of the book, best first."""
@@ -267,7 +284,7 @@ class Book:
             levels.clear()
             levels[price] = LevelOrders(
                 price=price,
-                orders=[order],
+                queue={TOB_KEY: order},
                 agg_size=order.size,
                 agg_count=0,  # top-of-book orders are not individual orders
             )
@@ -276,7 +293,7 @@ class Book:
             raise BookError(f"Duplicate order_id={event.order_id} on Add")
         level = self._get_or_insert_level(price, event.side)
         self.orders_by_id[event.order_id] = order
-        level.orders.append(order)
+        level.queue[event.order_id] = order
         level.agg_size += order.size
         level.agg_count += 1
 
@@ -297,7 +314,7 @@ class Book:
         level.agg_size -= event.size
         if order.size == 0:
             self.orders_by_id.pop(event.order_id)
-            level.orders.remove(order)
+            del level.queue[event.order_id]
             if not order.is_tob:
                 level.agg_count -= 1
             if not level:
@@ -311,32 +328,33 @@ class Book:
             return
         if order.side != event.side:
             raise BookError(f"Order {event.order_id} changed side on Modify")
+        order_id = event.order_id
         new = Order.from_event(event, price)
         old_size = order.size
         level = self._get_level(order.price, order.side)
         if order.price != price:
             # Price change: loses queue priority
-            level.orders.remove(order)
+            del level.queue[order_id]
             level.agg_size -= old_size
             if not order.is_tob:
                 level.agg_count -= 1
             if not level:
                 self._remove_level(order.price, event.side)
             level = self._get_or_insert_level(price, event.side)
-            level.orders.append(new)
+            level.queue[order_id] = new
             level.agg_size += new.size
             if not new.is_tob:
                 level.agg_count += 1
         elif old_size < new.size:
             # Size increase: loses queue priority
-            level.orders.remove(order)
-            level.orders.append(new)
+            del level.queue[order_id]
+            level.queue[order_id] = new
             level.agg_size += new.size - old_size
         else:
-            # Size decrease or no change: keeps priority
-            level.orders[level.orders.index(order)] = new
+            # Size decrease or no change: keeps priority (dict slot reused)
+            level.queue[order_id] = new
             level.agg_size += new.size - old_size
-        self.orders_by_id[event.order_id] = new
+        self.orders_by_id[order_id] = new
 
     def _side_levels(self, side: str) -> SortedDict:
         if side == "A":
