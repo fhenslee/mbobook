@@ -3,20 +3,24 @@
 :class:`MbpBuilder` applies each :class:`MboEvent` to a :class:`Market` and
 returns an :class:`MbpUpdate` whenever an MBP-N feed would publish a record.
 It returns ``None`` otherwise. The emission rules below were inferred by
-reproducing Databento's GLBX.MDP3 MBP-1 record for record on one development
-day (see ``docs/validation_log.md``). They are **observed** behaviour, not a
-published specification:
+comparison with Databento's GLBX.MDP3 MBP-1 (see ``docs/validation_log.md`` for
+the days and results). They are **observed** behaviour, not a published
+specification:
 
 1. **Snapshot** events (``is_snapshot``) publish nothing, except the one
    marked ``is_last``. It publishes the post-snapshot book with side ``N``.
 2. **Trades** (``T``) always publish, with the book as it stands, even in the
    middle of an exchange event.
-3. **Fills** (``F``) and ``N`` events never publish.
+3. **Fills** (``F``) never publish.
 4. **Book changes** (``A`` / ``C`` / ``M`` / ``R``) publish only at the end of
    an exchange event (``is_last``), and only if the top ``depth`` levels
    differ from those at the previous end of event. The update's side is the
    side whose levels changed, or ``N`` if both did. Its action, price and size
    are those of the ``is_last`` event.
+5. **End-of-event markers** (``N`` with ``is_last``) close an event whose order
+   events did not carry ``is_last``. They publish under rule 4, with the
+   action, price and size of the event's last book change. Other ``N`` events
+   never publish.
 
 The reference state ("previous end of event") is updated at every
 ``is_last`` event, whatever its action.
@@ -37,7 +41,7 @@ Levels = tuple[LevelPair, ...]
 
 
 class MbpUpdate(NamedTuple):
-    """One MBP-N record: the triggering event's fields plus the top levels."""
+    """One MBP-N record: the last book change's fields plus the top levels."""
 
     action: Action
     side: Side
@@ -77,6 +81,8 @@ class MbpBuilder:
         self.depth = depth
         self.market = market if market is not None else Market()
         self._last: dict[tuple[int, int], Levels] = {}
+        # Last book change of the event in progress, for rule 5.
+        self._change: dict[tuple[int, int], MboEvent] = {}
 
     def levels(self, book: Book) -> Levels:
         """The top ``depth`` levels of ``book``, best first."""
@@ -100,15 +106,23 @@ class MbpBuilder:
             update = self._update(event, event.side, 0, self.levels(book))
             if event.is_last:
                 self._last[key] = update.levels
+                self._change.pop(key, None)
             return update
 
         if not event.is_last:
+            if action in ("A", "C", "M", "R"):
+                self._change[key] = event
             return None
+        change = self._change.pop(key, None)
         now = self.levels(book)
         prev = self._last.get(key)
         self._last[key] = now
-        if action in ("F", "N") or now == prev:
+        if action == "F" or now == prev:
             return None
+        if action == "N":
+            if change is None:
+                return None
+            event = change
         if prev is None:
             return self._update(event, event.side, 0, now)
         bid = any(_bid(p) != _bid(n) for p, n in zip(prev, now, strict=True))

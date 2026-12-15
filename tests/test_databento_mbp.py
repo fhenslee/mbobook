@@ -166,3 +166,21 @@ def test_missing_record_fails() -> None:
 def test_identical_streams_pass() -> None:
     report = compare_records(iter_mbp(session()), iter_mbp(session()))
     assert report.passed and report.differing == 0
+
+
+def test_end_marker_supplies_header_fields_and_change_supplies_the_rest() -> None:
+    recs = list(
+        iter_mbp(
+            [
+                mbo(A, BID, PX, 5, 1, 1),
+                mbo(C, BID, PX, 2, 1, 2, 0),
+                mbo(dbn.Action.NONE, NONE, UNDEF, 0, 0, 3),
+            ]
+        )
+    )
+    assert len(recs) == 2
+    rec = recs[1]
+    assert (rec.action, rec.side, rec.price, rec.size) == ("C", "B", PX, 2)
+    assert (rec.ts_event, rec.ts_recv, rec.sequence) == (1003, 2003, 3)
+    assert int(rec.flags) == F_LAST
+    assert rec.levels[0].bid_sz == 3

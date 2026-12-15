@@ -45,7 +45,8 @@ def to_mbp_msg(msg: Any, update: MbpUpdate) -> Any:
     """Build the ``MBP1Msg`` (depth 1) or ``MBP10Msg`` (depth 10) for ``update``.
 
     ``msg`` is the MBO record that triggered it; its timestamps, sequence and
-    flags are copied unchanged.
+    flags are copied unchanged. When ``msg`` only marks the end of an event, the
+    action, price and size in ``update`` come from an earlier record.
     """
     depth = len(update.levels)
     cls = {1: dbn.MBP1Msg, 10: dbn.MBP10Msg}.get(depth)

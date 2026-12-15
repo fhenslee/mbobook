@@ -68,7 +68,7 @@ def test_trade_always_publishes_with_current_levels_mid_event() -> None:
     assert u.levels == (LevelPair(PX, 5, 1, PX + TICK, 3, 1),)
 
 
-def test_fill_and_none_never_publish() -> None:
+def test_fill_and_bare_none_never_publish() -> None:
     b = seeded()
     assert b.apply(ev("F", "B", PX, 2, oid=1, last=False)) is None
     assert b.apply(ev("N", "N", None, 0, oid=0)) is None
@@ -140,3 +140,45 @@ def test_depth_reports_shallowest_changed_level() -> None:
 def test_depth_must_be_positive() -> None:
     with pytest.raises(ValueError):
         MbpBuilder(depth=0)
+
+
+def test_end_marker_publishes_with_the_last_book_changes_fields() -> None:
+    b = seeded()
+    assert b.apply(ev("C", "B", PX, 2, oid=1, last=False)) is None
+    assert b.apply(ev("M", "A", PX + TICK, 1, oid=2, last=False)) is None
+    u = b.apply(ev("N", "N", None, 0, oid=0))
+    assert u is not None
+    assert (u.action, u.side, u.price, u.size) == ("M", "N", PX + TICK, 1)
+    assert u.levels == (LevelPair(PX, 3, 1, PX + TICK, 1, 1),)
+
+
+def test_end_marker_side_is_the_side_that_changed() -> None:
+    b = seeded()
+    assert b.apply(ev("C", "B", PX, 1, oid=1, last=False)) is None
+    assert b.apply(ev("A", "A", PX + 4 * TICK, 1, oid=5, last=False)) is None
+    u = b.apply(ev("N", "N", None, 0, oid=0))
+    assert u is not None and (u.action, u.side, u.price) == ("A", "B", PX + 4 * TICK)
+
+
+def test_end_marker_with_unchanged_top_publishes_nothing() -> None:
+    b = seeded()
+    assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+
+
+def test_end_marker_does_not_reuse_an_earlier_events_change() -> None:
+    b = seeded()
+    assert b.apply(ev("A", "B", PX, 1, oid=3, last=False)) is None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is not None
+    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+    # The marker's state is the reference for the next event.
+    assert b.apply(ev("A", "B", PX - TICK, 1, oid=4)) is None
+
+
+def test_trade_before_end_marker_does_not_replace_the_change() -> None:
+    b = seeded()
+    assert b.apply(ev("C", "B", PX, 1, oid=1, last=False)) is None
+    assert b.apply(ev("T", "A", PX, 1, oid=9, last=False)) is not None
+    assert b.apply(ev("F", "B", PX, 1, oid=1, last=False)) is None
+    u = b.apply(ev("N", "N", None, 0, oid=0))
+    assert u is not None and (u.action, u.side, u.price) == ("C", "B", PX)
