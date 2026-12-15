@@ -49,3 +49,32 @@ Pass rule: 0 matched mismatches and 0 MBP-1 keys left unmatched.
 **Held-out confirmation.** This is a separate later step. It needs an MBP-1 day that played no part in development. Any download for it gets a `get_cost` check first, with the dollar amount registered here beforehand. Until it passes, the claim is limited to the development day.
 
 **MBP-10.** The same test at depth 10 is registered later, together with the cost of MBP-10 data for the same day, before any purchase.
+
+## 2026-12-14: Result — exact MBP-1 replication (ES, 2025-12-01, development day)
+
+**Result: PASS on the development day.**
+
+Command: `python -m mbobook.databento.validate <MBO> <MBP-1>`. Every field of every record was compared by position:
+
+| | Count |
+|---|---:|
+| Generated MBP-1 records | 9,336,159 |
+| Databento MBP-1 records | 9,336,159 |
+| Differing records | 0 |
+
+The run took 409 s and cost $0, since both files were cached.
+
+**How the emission rules were found.** They were inferred on this day using an exploratory positional diff, which was not committed. Each fix came from inspecting the first remaining divergence:
+
+1. Book changes publish only at F_LAST, carrying the state after the whole event. Trades publish immediately, mid-event, with their own flags (0x00).
+2. The start-of-session snapshot (F_SNAPSHOT) publishes a single record, at its F_LAST, with side `N`.
+3. A record's side is the side whose top level changed since the previous F_LAST, or `N` if both changed. It is not the side of the F_LAST event. This accounted for every `CA`→`CN` / `CA`→`CB` relabeling.
+
+These rules are now `mbobook.mbp.MbpBuilder`, with one synthetic test per rule in `tests/test_mbp.py`.
+
+**Scope of the claim.** The rules were fitted to this day, so this result shows they *can* reproduce Databento's MBP-1 for one full ES session. It does not show that they generalize. That needs the held-out confirmation registered above, run on a day that played no part in development.
+
+**Not yet verified:**
+- depth > 1 (MBP-10), including the `depth` field;
+- multi-publisher datasets;
+- venues other than GLBX.MDP3.

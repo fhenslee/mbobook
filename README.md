@@ -24,6 +24,25 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
         best_bid, best_ask = market.aggregated_bbo(event.instrument_id)
 ```
 
+### Market-by-price from market-by-order
+
+`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows the emission rules observed in Databento's MBP-1; see [`mbobook/mbp.py`](python/mbobook/mbp.py).
+
+```python
+from mbobook import MbpBuilder
+
+builder = MbpBuilder(depth=1)
+for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
+    update = builder.apply(event)  # MbpUpdate, or None if nothing is published
+```
+
+The Databento adapter writes ready-to-use DBN files and checks them against a reference:
+
+```bash
+python -m mbobook.databento.mbp session.mbo.dbn.zst session.mbp-1.dbn --depth 1
+python -m mbobook.databento.validate session.mbo.dbn.zst databento.mbp-1.dbn.zst
+```
+
 ## Semantics
 
 The book follows Databento's published
@@ -43,10 +62,17 @@ The book follows Databento's published
 
 ## Validation
 
-Replaying full sessions through `mbobook` and through the engine it was
-extracted from yields identical aggregated BBO and per-publisher top-10 depth
-at every end-of-event boundary, and identical full order queues at periodic
-deep checks:
+Results are recorded in [docs/validation_log.md](docs/validation_log.md), an append-only log. Each pass rule is committed before the run it judges.
+
+**Exact MBP-1 replication.** MBP-1 records generated from Databento MBO were compared field by field with Databento's own MBP-1 for the same session:
+
+| Session | Generated | Databento | Differing records |
+|---------|----------:|----------:|------------------:|
+| GLBX.MDP3 ES (front month), 2025-12-01 | 9,336,159 | 9,336,159 | 0 |
+
+The emission rules were inferred on that day, so this is a development-day result. Confirmation on a held-out day is still pending. MBP-10 output is produced by the same rules but has not yet been checked against a Databento reference.
+
+**Equivalence with the original engine.** Replaying full sessions through `mbobook` and through the engine it was extracted from gives identical results at every end-of-event boundary: the same aggregated BBO and the same per-publisher top-10 depth. Periodic deep checks also found identical full order queues.
 
 | Session | Messages | End-of-event checks | Differences |
 |---------|---------:|--------------------:|------------:|
@@ -58,7 +84,7 @@ deep checks:
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
-| 2 | Validation vs. Databento MBP-1 / MBP-10 (exact fixed-point parity) | planned |
+| 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | MBP-1 exact on development day; held-out day and MBP-10 pending |
 | 3 | Rust core via PyO3, exact equivalence to the Python engine | planned |
 | 4 | Descriptive microstructure analytics | planned |
 

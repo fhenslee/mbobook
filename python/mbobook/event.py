@@ -29,7 +29,9 @@ class MboEvent(NamedTuple):
     ``is_tob`` marks a top-of-book update from a venue that does not publish
     individual orders: it replaces the whole side and is not counted as an
     order. ``is_last`` marks the final event of an exchange event, i.e. the
-    point at which the book is consistent and safe to read.
+    point at which the book is consistent and safe to read. ``is_snapshot``
+    marks events that replay the book's state (e.g. a start-of-session
+    snapshot) rather than report a new change.
     """
 
     action: Action
@@ -41,3 +43,4 @@ class MboEvent(NamedTuple):
     publisher_id: int
     is_tob: bool = False
     is_last: bool = False
+    is_snapshot: bool = False
