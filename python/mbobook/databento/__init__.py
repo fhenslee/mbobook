@@ -1,6 +1,6 @@
 """Databento MBO adapter: map ``databento.MBOMsg`` to :class:`MboEvent`.
 
-This is the only module in the package that imports ``databento``. Install
+This package is the only place in mbobook that imports ``databento``. Install
 it with the ``databento`` extra.
 """
 
