@@ -78,3 +78,26 @@ These rules are now `mbobook.mbp.MbpBuilder`, with one synthetic test per rule i
 - depth > 1 (MBP-10), including the `depth` field;
 - multi-publisher datasets;
 - venues other than GLBX.MDP3.
+
+## 2026-12-14: Registration — held-out MBP-1 and MBP-10 confirmation
+
+**Frozen code.** The rules are frozen at commit `7f9ea46` (`mbobook.mbp.MbpBuilder`). None of these files were used to develop them. Each test below runs once; the first run's result is the result.
+
+**Tests.** Each test generates MBP from the cached MBO for the same symbol and day, then compares it with the reference file record by record, by position, on every field:
+
+| # | Reference | Kind | MBO input (cached) | Quoted cost |
+|---|---|---|---|---:|
+| H1 | GLBX.MDP3 ES.n.0 MBP-1, 2026-02-06 | Held-out day, same product | ES.n.0 MBO 2026-02-06 | $1.38 |
+| H2 | GLBX.MDP3 NQ.n.0 MBP-1, 2026-01-09 | Held-out day, other product | NQ.n.0 MBO 2026-01-09 | $1.26 |
+| D10 | GLBX.MDP3 ES.n.0 MBP-10, 2025-12-01 | MBP-10, development day | ES.n.0 MBO 2025-12-01 | $1.96 |
+| H10 | GLBX.MDP3 ES.n.0 MBP-10, 2026-02-06 | MBP-10, held-out day | ES.n.0 MBO 2026-02-06 | $2.28 |
+
+**Pass rule for each test.** Equal record counts and 0 differing records.
+
+**Spending cap.** $7.00 in total. Before each download, the price is re-quoted. Nothing is downloaded if:
+- a file's new quote is more than $0.05 above its quote above, or
+- buying it would take the running total above $7.00.
+
+**If a test fails.** It is logged as FAIL with its first differences, and the cause is diagnosed. Changing a rule in response starts a new development iteration on the failing day. Claiming the changed rules generalize would then need another unused held-out day, registered separately.
+
+**Scope of the D10 / H10 claims.** The MBP-10 rules are the MBP-1 rules applied to the top 10 levels. The `depth` field is set to the shallowest changed level. Both are predictions, not fits. D10 tests the predictions on the day the MBP-1 rules came from; H10 tests them on a held-out day.
