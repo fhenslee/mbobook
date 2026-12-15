@@ -319,3 +319,27 @@ In T2 and T3 the first missing record shifts every later one, so the number miss
 With both changes the prototype reproduces all 2,791,398 T2 reference records with 0 differences. It has not been run on T3 or on the ES and NQ days.
 
 **Status.** No rule in the package has changed. CL 2026-03-11 is now a development day. T1 was a genuine held-out pass for the rules at `542d58d`, but a changed rule set needs its own held-out test.
+
+## 2026-12-15: Registration — trade reference and closing records, on owned files
+
+**Rule changes (a new development iteration).**
+
+- **Trades reset the reference.** The state that later changes are compared with is the book at the last end of event or the last trade record, whichever is later. Before, it was only the last end of event.
+- **Held record.** The builder remembers the latest `A` / `C` / `M` / `R` / `F` event that was not marked `is_last`, across events. An `N` that ends an event takes `action`, `price` and `size` from it. Before, fills were not counted.
+- **Closing records.** An `N` that ends an event containing a trade publishes even though nothing changed, if the top ten levels are the same as at the event's last trade. `action`, `side`, `price` and `size` come from the held record, and `depth` is 0. The test uses ten levels at every output depth.
+
+**Evidence so far, all from development data.** The T2 prototype matches with 0 differences. In the T3 reference file, 13,651 non-trade records leave all ten levels unchanged; each directly follows a trade record and has depth 0. The H10 reference (ES 2026-02-06) has none.
+
+**Tests.** All files are owned, so the cost is $0. Each needs equal record counts and 0 differing records:
+
+| # | Data | Purpose |
+|---|---|---|
+| G1 | CL MBP-1 2026-03-11 | Was T2 |
+| G2 | CL MBP-10 2026-03-11 | Was T3; never run with these rules |
+| G3 | ES MBP-1 2025-12-01, old vintage | Regression |
+| G4 | ES MBP-1 2026-02-06, fresh MBO | Regression |
+| G5 | NQ MBP-1 2026-01-09, fresh MBO | Regression |
+| G6 | NQ MBP-1 2026-10-14 | Regression; was T1 |
+| G7 | ES MBP-10 2026-02-06, fresh MBO | Regression |
+
+**Scope.** These are all development days for this rule set. If all seven pass, the code is frozen and new held-out days are registered with their cost before any purchase.
