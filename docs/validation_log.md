@@ -170,3 +170,31 @@ H1 and H2 remain FAIL as registered.
 - Either fails: it is logged as FAIL, and the vintage explanation is at best incomplete.
 
 **Spending cap.** $3.25 in total, with each file re-quoted before download and refused if it is more than $0.05 above its quote. The new files are stored apart from the older ones, which are kept.
+
+## 2026-12-15: Results — same-vintage rerun (V1, V2), and the cause
+
+Code frozen at `7f9ea46`; each test was run once. Spent: $3.14 of the $3.25 cap.
+
+| Test | Generated | Reference | Differing positions | Result |
+|---|---:|---:|---:|---|
+| V1 ES MBP-1 2026-02-06 | 10,306,848 | 10,307,626 | 10,302,390 | **FAIL** |
+| V2 NQ MBP-1 2026-01-09 | 9,339,471 | 9,417,340 | 9,417,320 | **FAIL** |
+
+The comparison is by position, so the first missing record shifts every later one. The informative number is the shortfall: 778 records in V1 and 77,869 in V2. Those are exactly the counts that differed in H1 and H2.
+
+**Cause.** The old and new MBO files for each day were compared record by record:
+
+| | ES 2026-02-06 | NQ 2026-01-09 |
+|---|---:|---:|
+| Records, old file | 16,841,464 | 16,514,965 |
+| Records, new file | 16,842,319 | 16,631,649 |
+| Added records, all `N` with flags 0x80 | 855 | 116,684 |
+| Existing records whose flags changed, all 0x80 → 0x00 | 855 | 116,684 |
+
+Nothing else changed, apart from `channel_id` on every NQ record. For these events the new files carry the end-of-event flag on a separate `N` record, with no price, size or order id. It has the same `ts_event` as the event's last order record and, in all but two cases, the next packet sequence.
+
+**What this says about the hypothesis.** The files did change between vintages, and that change produced the H1 and H2 header differences. But V1 and V2 were registered to pass if vintage were the whole story, and they failed. The explanation was incomplete: the rules also lack a case.
+
+**The missing case.** Rule 3 says `N` events never publish. The development day, in its old vintage, had no `N` record ending an event, so the rule was never tested there. The references suggest that such an `N` record does publish if the top levels changed: `ts_recv`, `ts_in_delta` and `sequence` come from the `N` record, and `action`, `price` and `size` from the event's last order record.
+
+**Status.** No rule has been changed. ES 2026-02-06 and NQ 2026-01-09 are now development days for any new rule, so a claim that it generalizes needs another unused day, registered separately.
