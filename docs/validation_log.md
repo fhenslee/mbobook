@@ -151,3 +151,22 @@ The development pair was downloaded entirely before the modification. H1 and H2 
 **Prediction, made before D10 finished.** D10 pairs the December 2025 MBO file with an MBP-10 file downloaded on 2026-12-14. If the hypothesis is right, D10 will show the same header-only differences on the development day. If D10 shows none, the hypothesis is in trouble.
 
 H1 and H2 remain FAIL as registered.
+
+## 2026-12-15: Registration — H1 / H2 rerun with same-vintage MBO (V1, V2)
+
+**Purpose.** Test the file-vintage hypothesis above. The only change from H1 and H2 is the MBO input, which is downloaded again so that it postdates Databento's August 2026 modification, as the references do.
+
+| # | MBO input (new download) | Reference (already owned) | Quoted cost |
+|---|---|---|---:|
+| V1 | GLBX.MDP3 ES.n.0 MBO, 2026-02-06 | H1's MBP-1 file | $1.58 |
+| V2 | GLBX.MDP3 NQ.n.0 MBO, 2026-01-09 | H2's MBP-1 file | $1.56 |
+
+**Frozen code.** `7f9ea46`, as for H1 and H2. No rule has changed, so neither day has been used to fit a rule. The differences on both days have been inspected, however, so this is a rerun of a held-out test rather than a first look.
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once.
+
+**Reading the result.**
+- Both pass: the vintage explanation is confirmed, and the rules hold on two days not used to develop them.
+- Either fails: it is logged as FAIL, and the vintage explanation is at best incomplete.
+
+**Spending cap.** $3.25 in total, with each file re-quoted before download and refused if it is more than $0.05 above its quote. The new files are stored apart from the older ones, which are kept.
