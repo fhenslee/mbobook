@@ -198,3 +198,25 @@ Nothing else changed, apart from `channel_id` on every NQ record. For these even
 **The missing case.** Rule 3 says `N` events never publish. The development day, in its old vintage, had no `N` record ending an event, so the rule was never tested there. The references suggest that such an `N` record does publish if the top levels changed: `ts_recv`, `ts_in_delta` and `sequence` come from the `N` record, and `action`, `price` and `size` from the event's last order record.
 
 **Status.** No rule has been changed. ES 2026-02-06 and NQ 2026-01-09 are now development days for any new rule, so a claim that it generalizes needs another unused day, registered separately.
+
+## 2026-12-15: Registration — end-of-event `N` rule, on three development days
+
+**Rule change (a new development iteration).** Rule 3 is amended, and the rest are unchanged:
+
+- A fill (`F`) never publishes.
+- An `N` event that ends an exchange event (`is_last`) publishes if the top levels changed since the previous end of event. `action`, `price` and `size` come from the event's last order record (`A` / `C` / `M` / `R`). `side`, `depth` and the levels follow rule 4. `ts_event`, `ts_recv`, `ts_in_delta`, `sequence` and `flags` come from the `N` record.
+- An `N` event that ends an exchange event with no order record in it publishes nothing.
+
+This rule was written after seeing the V1 and V2 failures.
+
+**Tests.** All files are already owned, so the cost is $0:
+
+| # | MBO | Reference MBP-1 | Purpose |
+|---|---|---|---|
+| E1 | ES 2025-12-01, old vintage | old vintage | No regression on the original development day |
+| E2 | ES 2026-02-06, fresh | H1's file | New rule, 855 `N` records |
+| E3 | NQ 2026-01-09, fresh | H2's file | New rule, 116,684 `N` records |
+
+**Pass rule for each test.** Equal record counts and 0 differing records.
+
+**Scope.** All three are development days. Passing shows that one set of rules reproduces all three; it is not held-out evidence. If all three pass, the code is frozen and a held-out day is registered with its cost before any purchase.
