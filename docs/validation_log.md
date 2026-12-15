@@ -296,3 +296,26 @@ All are GLBX.MDP3, and all files for a day are downloaded together so their vers
 - No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
 
 **Spending.** Five files, quoted at $6.65 and capped at $6.80 in total: NQ MBO $2.81 and MBP-1 $2.10; CL MBO $0.69, MBP-1 $0.37 and MBP-10 $0.68. Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
+
+## 2026-12-15: Results — held-out tests (T1, T2, T3)
+
+Run once each, on frozen code `542d58d`. Spent: $6.66 of the $6.80 cap.
+
+| Test | Generated | Reference | Differing positions | Missing | Result |
+|---|---:|---:|---:|---:|---|
+| T1 NQ MBP-1 2026-10-14 | 15,651,499 | 15,651,499 | 0 | 0 | **PASS** |
+| T2 CL MBP-1 2026-03-11 | 2,777,747 | 2,791,398 | 2,791,286 | 13,651 | **FAIL** |
+| T3 CL MBP-10 2026-03-11 | 3,970,059 | 3,983,710 | 3,983,573 | 13,651 | **FAIL** |
+
+In T2 and T3 the first missing record shifts every later one, so the number missing is the informative one.
+
+**What this supports.** The MBP-1 rules held on an unseen NQ day. They did not hold on CL, a product they had not been developed on, so they do not generalize across GLBX products as they stand. MBP-10 has no held-out pass.
+
+**Diagnosis (T2, exploratory, using a scratch prototype that is not in the package).** CL has many trades that change nothing in the visible book. Most have no resting order attached; these are probably implied trades from spread markets, which has not been confirmed. Two behaviours were missing:
+
+1. **Closing records.** When an event contains a trade, ends on an `N` record, and leaves the top *ten* levels unchanged, Databento still publishes a record at the `N`. Its `action`, `side`, `price` and `size` come from the latest order or fill record that did not carry F_LAST, which can belong to an earlier event. The header fields come from the `N` record and the levels are the current ones. The test uses ten levels even for MBP-1, and T2 and T3 miss the same number of records, which suggests that MBP-1 is derived from a ten-level book. This accounts for all 13,651 missing records in T2.
+2. **Trades reset the reference state.** "Changed since" is measured from the last end of event *or the last trade record*, whichever is later. This affects the `side` of one record, at the session reopening.
+
+With both changes the prototype reproduces all 2,791,398 T2 reference records with 0 differences. It has not been run on T3 or on the ES and NQ days.
+
+**Status.** No rule in the package has changed. CL 2026-03-11 is now a development day. T1 was a genuine held-out pass for the rules at `542d58d`, but a changed rule set needs its own held-out test.
