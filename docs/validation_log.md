@@ -266,3 +266,33 @@ The two rules are identical at depth 1, so no MBP-1 result is affected. The rule
 **Pass rule.** Equal record counts and 0 differing records.
 
 **Scope.** This is a development day: the rule was found on this reference file. If F10 passes, the code is frozen and held-out MBP-1 and MBP-10 tests are registered before any purchase. If it fails, nothing is bought.
+
+## 2026-12-15: Result — MBP-10 development check (F10)
+
+Run once, on commit `542d58d`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| F10 ES MBP-10 2026-02-06, fresh MBO | 13,310,146 | 13,310,146 | 0 | **PASS** |
+
+## 2026-12-15: Registration — held-out MBP-1 and MBP-10 (T1, T2, T3)
+
+**Frozen code.** `542d58d`. Neither day has been downloaded or inspected, and no rule was developed on CL data.
+
+| # | Generated from | Reference | Why this day |
+|---|---|---|---|
+| T1 | NQ.n.0 MBO, 2026-10-14 | NQ.n.0 MBP-1 | Recent day, published after the August 2026 modification |
+| T2 | CL.v.0 MBO, 2026-03-11 | CL.v.0 MBP-1 | Product not used before; a day modified in August 2026 |
+| T3 | CL.v.0 MBO, 2026-03-11 | CL.v.0 MBP-10 | The same, at depth 10 |
+
+All are GLBX.MDP3, and all files for a day are downloaded together so their versions match.
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once, and its first result is the result.
+
+**Reading the result.**
+- T1 and T2 both pass: the MBP-1 rules hold on two unseen days, one of them a new product.
+- T3 passes: the MBP-10 rules hold on one unseen day of one new product.
+- Any failure is logged as FAIL and diagnosed. A rule change would need another unused day.
+- No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
+
+**Spending.** Five files, quoted at $6.65 and capped at $6.80 in total: NQ MBO $2.81 and MBP-1 $2.10; CL MBO $0.69, MBP-1 $0.37 and MBP-10 $0.68. Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
