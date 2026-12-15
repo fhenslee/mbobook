@@ -10,7 +10,7 @@ from pathlib import Path
 import mbobook
 
 PACKAGE_DIR = Path(mbobook.__file__).parent
-ADAPTERS = {"databento.py"}
+ADAPTER_DIRS = {PACKAGE_DIR / "databento"}
 VENDORS = {"databento", "databento_dbn"}
 
 
@@ -25,7 +25,11 @@ def _imported_top_level(path: Path) -> set[str]:
 
 
 def test_core_modules_do_not_import_vendors() -> None:
-    core = [p for p in PACKAGE_DIR.rglob("*.py") if p.name not in ADAPTERS]
+    core = [
+        p
+        for p in PACKAGE_DIR.rglob("*.py")
+        if not any(d in p.parents for d in ADAPTER_DIRS)
+    ]
     assert core, "no core modules found"
     offenders = {
         p.name: _imported_top_level(p) & VENDORS
