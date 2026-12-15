@@ -121,3 +121,33 @@ Code was frozen at `7f9ea46`; each test was run once. Total spent: $6.89 of the 
 The cause is undiagnosed. Under the registration this is a FAIL. Fixing it would be a new development iteration and would need a new held-out day.
 
 D10 and H10 (MBP-10) were still running when the session paused, so they have no results yet.
+
+## 2026-12-15: Diagnosis — H1 / H2 header differences, and a prediction for D10
+
+**MBP-10 runs restarted.** The first D10 and H10 runs were killed when the session ended and wrote no output. They were started again with the same frozen code (`7f9ea46`). No MBP-10 result had been seen when this entry was written.
+
+**What the differing records look like.** A reference header was looked up in the MBO file by `(ts_event, sequence)`. It was missing for:
+
+| | Development (ES 2025-12-01) | H1 (ES 2026-02-06) | H2 (NQ 2026-01-09) |
+|---|---:|---:|---:|
+| Reference rows whose header is not in MBO | 0 | 778 | 77,867 |
+| ...with sequence one higher than MBO's for that event | – | 777 | 77,865 |
+| ...whose packet sequence appears nowhere in the MBO file | – | 385 | 54,233 |
+
+The H2 count is 2 below the 77,869 differing records because the lookup only tests whether the pair exists somewhere in MBO. For the last row of the table, no rule applied to these MBO files could produce the reference header.
+
+**File vintage.** Databento's dataset-condition metadata gives a last-modified date for each day:
+
+| Day | Databento last modified | MBO downloaded | MBP-1 downloaded |
+|---|---|---|---|
+| ES 2025-12-01 | 2026-08-28 | 2025-12-03 | 2026-03-19 |
+| NQ 2026-01-09 | 2026-08-27 | 2026-07-07 | 2026-12-14 |
+| ES 2026-02-06 | 2026-08-27 | 2026-07-03 | 2026-12-14 |
+
+The development pair was downloaded entirely before the modification. H1 and H2 each compare an MBO file from before it with an MBP-1 file from after it.
+
+**Hypothesis (not yet confirmed).** The August modification changed which packet supplies `sequence`, `ts_recv` and `ts_in_delta` for some events. H1 and H2 then differ because the files are from different vintages, not because a rule is wrong.
+
+**Prediction, made before D10 finished.** D10 pairs the December 2025 MBO file with an MBP-10 file downloaded on 2026-12-14. If the hypothesis is right, D10 will show the same header-only differences on the development day. If D10 shows none, the hypothesis is in trouble.
+
+H1 and H2 remain FAIL as registered.
