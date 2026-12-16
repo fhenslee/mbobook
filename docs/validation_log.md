@@ -478,3 +478,64 @@ When MBP-1 is blank and when it is not has not been fully worked out: the best s
 **Effect on earlier results.** The ES and NQ days contain no trade-only events ending on `N`, so their passes, including the held-out pass T1, never tested closing records.
 
 **Inquiry.** Sent to Databento on 2026-12-16 with five short raw-record examples. It asks whether these records are intentional, when they should appear, what they should contain, whether the logic changed between the two files, and how such changes can be detected. The closing-record rule stays as it is until there is an answer.
+
+## 2026-12-16: Registration — book error handling, regression on owned files (S1, S2)
+
+**Change.** A cancel with an unknown order ID, or on the wrong side, now raises `BookError`. So does a cancel or modify of an order whose level was replaced by a top-of-book update. A rejected event leaves the book unchanged. Before, some of these raised `KeyError`, and some partial cancels reduced the wrong level without an error. No valid event should behave differently.
+
+**Tests.** All files are owned, so the cost is $0.
+
+| # | Check | Data | Pass rule |
+|---|---|---|---|
+| S1 | Replay every MBO record through the book at `d9891f6` and the changed book | ES 2025-12-01; NQ 2026-01-09 and ES 2026-02-06 (second copies); CL 2026-03-11; NQ 2026-10-14; CL, ZN and SR3 2026-11-12; the Phase 1 XNAS day | No error from either book; the same best bid and ask (price, size, count) after every record; identical full order queues and order index every 1,000,000 records and at the end |
+| S2 | Rerun G1 | CL MBP-1 2026-03-11 | Equal record counts and 0 differing records |
+
+## 2026-12-16: Results — book error handling, regression on owned files (S1, S2)
+
+Run once each, on commit `0a8642c`. Cost: $0.
+
+| Test | Data | Records | Result |
+|---|---|---:|---|
+| S1 | ES 2025-12-01 | 14,358,739 | **PASS** |
+| S1 | ES 2026-02-06 | 16,842,319 | **PASS** |
+| S1 | NQ 2026-01-09 | 16,631,649 | **PASS** |
+| S1 | NQ 2026-10-14 | 29,947,443 | **PASS** |
+| S1 | CL 2026-03-11 | 7,342,441 | **PASS** |
+| S1 | CL 2026-11-12 | 4,485,882 | **PASS** |
+| S1 | ZN 2026-11-12 | 7,035,925 | **PASS** |
+| S1 | SR3 2026-11-12 | 1,010,898 | **PASS** |
+| S1 | XNAS.ITCH CAR 2026-04-22 | 740,617 | **PASS** |
+| S2 | CL MBP-1 2026-03-11 | 2,791,398 | **PASS**, 0 differing |
+
+Neither book raised an error on any day. None of these 98,395,913 messages hit the cases that changed, so earlier results are unaffected.
+
+## 2026-12-16: Exhaustive search of small books
+
+A new test applies every event in a small alphabet (two order IDs, two prices, sizes 0 to 2) to every book reachable from empty. After each event it checks the book's invariants and compares every query with a simple second implementation that shares no code with it.
+
+It found two more gaps, both in queries only; neither changes the stored book:
+
+- `get_order` and `get_queue_pos` did not treat an order whose level was replaced by a top-of-book update as gone. They now return `None`, as Databento's published Rust example does.
+- `get_queue_pos` gave a wrong answer when a top-of-book update at the same price carried the same order ID.
+
+It also found an undecided case: the book accepts cancels and modifies marked top-of-book, which Databento's documentation does not describe. They are left out of the search until their meaning is decided.
+
+S1 and S2 were not rerun after these two fixes, because MBP generation uses neither query.
+
+## 2026-12-16: Registration — top-of-book cancels and modifies are rejected (S3)
+
+**Change.** A cancel or modify marked top-of-book now raises `BookError`. Databento documents top-of-book updates only as adds. The exhaustive search now includes these events, so nothing is left out as undecided. Order counts no longer check for top-of-book orders in cancels and modifies, because those orders are never indexed by ID.
+
+**Scope.** None of the nine MBO files used in S1 contains a record flagged top-of-book, so this path is covered only by synthetic tests.
+
+**Test S3.** Repeat S1 on CL and SR3 2026-11-12 and on the XNAS day, comparing with the book at `d9891f6`. The pass rule is the same. Cost: $0.
+
+## 2026-12-16: Result — top-of-book cancels and modifies are rejected (S3)
+
+Run once, on commit `919b3e8`. Cost: $0.
+
+| Data | Records | Result |
+|---|---:|---|
+| CL 2026-11-12 | 4,485,882 | **PASS** |
+| SR3 2026-11-12 | 1,010,898 | **PASS** |
+| XNAS.ITCH CAR 2026-04-22 | 740,617 | **PASS** |

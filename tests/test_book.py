@@ -232,9 +232,65 @@ def test_missing_price_on_non_tob_raises() -> None:
         Book().apply(ev("A", "B", 1, None, 5))
 
 
-def test_cancel_unknown_order_raises_keyerror() -> None:
-    with pytest.raises(KeyError):
-        Book().apply(ev("C", "B", 1, 100, 5))
+def test_order_replaced_by_top_of_book_update_is_not_reported() -> None:
+    # One book where the old level is gone, and one where it has the same price.
+    for price in (101, 100):
+        book = book_with(
+            ev("A", "B", 1, 100, 5), ev("A", "B", 0, price, 9, is_tob=True)
+        )
+        assert book.get_order(1) is None
+        assert book.get_queue_pos(1) is None
+
+
+def test_queue_position_ignores_the_id_on_a_top_of_book_update() -> None:
+    book = book_with(ev("A", "B", 1, 100, 9, is_tob=True), ev("A", "B", 1, 100, 5))
+    assert book.get_queue_pos(1) == 9
+
+
+LOCKED = (ev("A", "B", 1, 100, 5), ev("A", "A", 2, 100, 7))  # both sides at 100
+REPLACED = (  # a top-of-book update replaced the level that held order 1
+    ev("A", "B", 1, 100, 5),
+    ev("A", "B", 0, 100, 9, is_tob=True),
+)
+
+
+def state(book: Book) -> object:
+    """Everything observable: indexed orders, level totals and queues."""
+    return (
+        {i: (o.side, o.price, o.size) for i, o in book.orders_by_id.items()},
+        [
+            (px, lo.agg_size, lo.agg_count, [(o.order_id, o.size) for o in lo.orders])
+            for levels in (book.bids, book.offers)
+            for px, lo in levels.items()
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "bad"),
+    [
+        pytest.param((), ev("C", "B", 1, 100, 5), id="cancel-unknown-order"),
+        pytest.param(LOCKED, ev("C", "A", 1, 100, 2), id="partial-cancel-wrong-side"),
+        pytest.param(LOCKED, ev("C", "A", 1, 100, 5), id="full-cancel-wrong-side"),
+        pytest.param(LOCKED[:1], ev("C", "A", 1, 100, 5), id="cancel-side-empty"),
+        pytest.param(LOCKED, ev("C", "B", 1, 101, 5), id="cancel-wrong-price"),
+        pytest.param(LOCKED, ev("C", "B", 1, 100, 6), id="cancel-too-large"),
+        pytest.param(LOCKED, ev("M", "A", 1, 100, 5), id="modify-wrong-side"),
+        pytest.param(LOCKED, ev("A", "B", 1, 100, 5), id="duplicate-add"),
+        pytest.param(REPLACED, ev("C", "B", 1, 100, 2), id="partial-cancel-replaced"),
+        pytest.param(REPLACED, ev("C", "B", 1, 100, 5), id="full-cancel-replaced"),
+        pytest.param(REPLACED, ev("M", "B", 1, 100, 3), id="modify-size-replaced"),
+        pytest.param(REPLACED, ev("M", "B", 1, 101, 5), id="modify-price-replaced"),
+    ],
+)
+def test_rejected_event_raises_and_leaves_the_book_unchanged(
+    before: tuple[MboEvent, ...], bad: MboEvent
+) -> None:
+    book = book_with(*before)
+    expected = state(book)
+    with pytest.raises(BookError):
+        book.apply(bad)
+    assert state(book) == expected
 
 
 # ---- market: two publishers ---------------------------------------------------
