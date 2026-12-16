@@ -441,3 +441,40 @@ Databento reprocesses history, so a result applies to files, not only to days. T
 | ZN.v.0 | 2026-11-12 | mbp-10 | 120,381,811 | 2026-11-14 | 2026-12-16 | `4d1588639f0848194d7763f64e5838f42b062e1a920eda622c5d23d2a3b19769` |
 
 Where an MBO file has a second copy, H1, H2 and H10 used the first copy, and V1, V2, E2, E3, F10, G4, G5 and G7 used the second.
+
+## 2026-12-16: Diagnosis — when closing records appear (exploratory), and inquiry to Databento
+
+This explains the extra records in U1-U4, whose cause was listed as unknown for U1 on 2026-12-15. No rule in the package has changed.
+
+**Method.** Raw Databento records only, with no book built. A closing record is a non-trade MBP record whose levels are identical to those of the record before it. An MBO event is "trade-only" if it has a `T` record and no `A`, `C`, `M` or `R` record. Closing records are matched to MBO events that contain a trade and end on an `N` record, by `(ts_event, sequence)`.
+
+| Files | Trade-only events ending on `N` | Closing records | In trade-only events | In events with order records |
+|---|---:|---:|---:|---:|
+| CL 2026-03-11 | 13,409 | 13,651 | 13,409 | 242 |
+| CL 2026-11-12 | 2,477 | 2,477 | 2,477 | 0 |
+| ZN 2026-11-12 | 235 | 235 | 235 | 0 |
+| SR3 2026-11-12 | 46 | 46 | 46 | 0 |
+| ES 2026-02-06, NQ 2026-01-09, NQ 2026-10-14 | 0 | 0 | 0 | 0 |
+
+On the CL, ZN and SR3 days, MBP-1 and MBP-10 have closing records at the same events.
+
+**When they appear.**
+
+- **2026-11-12:** exactly when a trade-only event ends on an `N` record.
+- **CL 2026-03-11:** in those events, and also in 242 events whose order records leave the top ten levels unchanged.
+
+The rule at `9c91abb` follows the March behaviour. On 2026-11-12, 238 CL events and 22 ZN events have order records with no net change and get no closing record. These are the 238 and 22 extra records in U1-U4.
+
+**What they contain.**
+
+| | CL 2026-03-11 | 2026-11-12 (CL, ZN, SR3) |
+|---|---|---|
+| `side` | `A`, `B` or `N` | Always `N` |
+| MBP-1 other fields | An earlier order or fill record's | Blank in 2,643 of 2,758; otherwise an earlier order record's |
+| MBP-10 other fields | An earlier order or fill record's | Never blank; an earlier order record's |
+
+When MBP-1 is blank and when it is not has not been fully worked out: the best scratch rule still gets some November CL records wrong.
+
+**Effect on earlier results.** The ES and NQ days contain no trade-only events ending on `N`, so their passes, including the held-out pass T1, never tested closing records.
+
+**Inquiry.** Sent to Databento on 2026-12-16 with five short raw-record examples. It asks whether these records are intentional, when they should appear, what they should contain, whether the logic changed between the two files, and how such changes can be detected. The closing-record rule stays as it is until there is an answer.
