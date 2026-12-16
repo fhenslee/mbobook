@@ -529,3 +529,13 @@ S1 and S2 were not rerun after these two fixes, because MBP generation uses neit
 **Scope.** None of the nine MBO files used in S1 contains a record flagged top-of-book, so this path is covered only by synthetic tests.
 
 **Test S3.** Repeat S1 on CL and SR3 2026-11-12 and on the XNAS day, comparing with the book at `d9891f6`. The pass rule is the same. Cost: $0.
+
+## 2026-12-16: Result — top-of-book cancels and modifies are rejected (S3)
+
+Run once, on commit `919b3e8`. Cost: $0.
+
+| Data | Records | Result |
+|---|---:|---|
+| CL 2026-11-12 | 4,485,882 | **PASS** |
+| SR3 2026-11-12 | 1,010,898 | **PASS** |
+| XNAS.ITCH CAR 2026-04-22 | 740,617 | **PASS** |

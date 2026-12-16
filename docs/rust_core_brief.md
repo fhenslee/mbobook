@@ -62,7 +62,7 @@ Everything in the README's Semantics section, plus these details of the current 
 
 ## Fixed in Python first (step 0, done 2026-12-16)
 
-Drafting this brief exposed cases where an inconsistent event could corrupt the Python book without an error. They are fixed on `fix/book-error-handling`; see `validation_log.md`. The rules both engines now follow:
+Drafting this brief exposed cases where an inconsistent event could corrupt the Python book without an error. They are now fixed; see `validation_log.md`. The rules both engines now follow:
 
 - An event is fully checked before anything changes. A rejected event raises `BookError` and leaves the book untouched.
 - An order whose level was replaced by a top-of-book update is no longer in the book. Queries return `None` for it; a cancel, modify or repeated add of its ID is rejected.
