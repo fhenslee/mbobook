@@ -343,3 +343,19 @@ With both changes the prototype reproduces all 2,791,398 T2 reference records wi
 | G7 | ES MBP-10 2026-02-06, fresh MBO | Regression |
 
 **Scope.** These are all development days for this rule set. If all seven pass, the code is frozen and new held-out days are registered with their cost before any purchase.
+
+## 2026-12-15: Results — trade reference and closing records, on owned files (G1-G7)
+
+Run once each, on commit `9c91abb`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| G1 CL MBP-1 2026-03-11 | 2,791,398 | 2,791,398 | 0 | **PASS** |
+| G2 CL MBP-10 2026-03-11 | 3,983,710 | 3,983,710 | 0 | **PASS** |
+| G3 ES MBP-1 2025-12-01, old vintage | 9,336,159 | 9,336,159 | 0 | **PASS** |
+| G4 ES MBP-1 2026-02-06, fresh MBO | 10,307,626 | 10,307,626 | 0 | **PASS** |
+| G5 NQ MBP-1 2026-01-09, fresh MBO | 9,417,340 | 9,417,340 | 0 | **PASS** |
+| G6 NQ MBP-1 2026-10-14 | 15,651,499 | 15,651,499 | 0 | **PASS** |
+| G7 ES MBP-10 2026-02-06, fresh MBO | 13,310,146 | 13,310,146 | 0 | **PASS** |
+
+**What this supports.** One rule set reproduces every same-vintage file pair on hand: three products, five days, at depth 1 and depth 10. These are development days, so this is not held-out evidence. MBP-10 and CL still have no held-out pass. The code is frozen at `9c91abb` for the next held-out tests.
