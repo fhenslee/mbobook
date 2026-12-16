@@ -264,6 +264,8 @@ class Book:
         # side=N is only valid with Trade, Fill, None, and Clear actions
         if event.side not in ("A", "B"):
             raise BookError(f"Unexpected side={event.side!r} for {action=!r}")
+        if event.is_tob and action != "A":
+            raise BookError(f"Top-of-book events must be adds, not {action=!r}")
         price = event.price
         if price is None:
             # An undefined top-of-book price means that side is now empty
@@ -330,8 +332,7 @@ class Book:
         if order.size == 0:
             self.orders_by_id.pop(event.order_id)
             del level.queue[event.order_id]
-            if not order.is_tob:
-                level.agg_count -= 1
+            level.agg_count -= 1
             if not level:
                 self._remove_level(price, event.side)
 
@@ -351,15 +352,13 @@ class Book:
             # Price change: loses queue priority
             del level.queue[order_id]
             level.agg_size -= old_size
-            if not order.is_tob:
-                level.agg_count -= 1
+            level.agg_count -= 1
             if not level:
                 self._remove_level(order.price, event.side)
             level = self._get_or_insert_level(price, event.side)
             level.queue[order_id] = new
             level.agg_size += new.size
-            if not new.is_tob:
-                level.agg_count += 1
+            level.agg_count += 1
         elif old_size < new.size:
             # Size increase: loses queue priority
             del level.queue[order_id]

@@ -75,7 +75,8 @@ class SimpleBook:
             self.orders.append(new)
 
     def _top_of_book(self, e: MboEvent) -> None:
-        assert e.action == "A", "undecided: top-of-book cancel or modify"
+        if e.action != "A":
+            raise Rejected("top-of-book updates are adds")
         gone = [o for o in self.orders if o.side == e.side]
         self.replaced |= {o.order_id for o in gone if not o.is_tob}
         self.orders = [o for o in self.orders if o.side != e.side]

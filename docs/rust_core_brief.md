@@ -66,11 +66,10 @@ Drafting this brief exposed cases where an inconsistent event could corrupt the 
 
 - An event is fully checked before anything changes. A rejected event raises `BookError` and leaves the book untouched.
 - An order whose level was replaced by a top-of-book update is no longer in the book. Queries return `None` for it; a cancel, modify or repeated add of its ID is rejected.
+- Only adds can be marked top-of-book. A cancel or modify marked top-of-book is rejected.
 - In a batch, an error reports the row number, and earlier rows stay applied.
 
 The exhaustive small-book search in `tests/test_book_search.py` must also pass against the Rust book.
-
-**Still undecided:** what a cancel or modify marked top-of-book should do. The book accepts them today, and Databento's documentation does not describe them.
 
 ## Steps
 

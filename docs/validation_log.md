@@ -521,3 +521,11 @@ It found two more gaps, both in queries only; neither changes the stored book:
 It also found an undecided case: the book accepts cancels and modifies marked top-of-book, which Databento's documentation does not describe. They are left out of the search until their meaning is decided.
 
 S1 and S2 were not rerun after these two fixes, because MBP generation uses neither query.
+
+## 2026-12-16: Registration — top-of-book cancels and modifies are rejected (S3)
+
+**Change.** A cancel or modify marked top-of-book now raises `BookError`. Databento documents top-of-book updates only as adds. The exhaustive search now includes these events, so nothing is left out as undecided. Order counts no longer check for top-of-book orders in cancels and modifies, because those orders are never indexed by ID.
+
+**Scope.** None of the nine MBO files used in S1 contains a record flagged top-of-book, so this path is covered only by synthetic tests.
+
+**Test S3.** Repeat S1 on CL and SR3 2026-11-12 and on the XNAS day, comparing with the book at `d9891f6`. The pass rule is the same. Cost: $0.

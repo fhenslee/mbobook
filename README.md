@@ -58,8 +58,8 @@ The book follows Databento's published
 - The aggregated BBO is the max bid / min ask across publishers, with size and
   order count summed only at that best price.
 - Events inconsistent with the book (duplicate add, cancel of an unknown order,
-  oversized cancel, wrong side or price, missing price) raise `BookError` and
-  leave the book unchanged.
+  oversized cancel, wrong side or price, missing price, top-of-book cancel or
+  modify) raise `BookError` and leave the book unchanged.
 
 ## Validation
 

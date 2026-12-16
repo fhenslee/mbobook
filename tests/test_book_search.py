@@ -29,11 +29,12 @@ def alphabet(sizes: tuple[int, ...]) -> Iterator[MboEvent]:
         yield MboEvent(action, side, oid, px, sz, 1, 1)  # type: ignore[arg-type]
     for action, side in product("ACM", "AB"):
         yield MboEvent(action, side, 1, None, 1, 1, 1)  # type: ignore[arg-type]
-    # Top-of-book updates are adds. They use an order ID that also occurs on a
-    # normal order, because the two must not be confused. Cancels and modifies
-    # marked top-of-book are left out: what they should do is undecided.
-    for side, px in product("AB", (*PRICES, None)):
-        yield MboEvent("A", side, 1, px, 1, 1, 1, is_tob=True)  # type: ignore[arg-type]
+        for px in (*PRICES, None):
+            # Top-of-book, with an order ID that also occurs on a normal order,
+            # because the two must not be confused. Only adds are valid.
+            yield MboEvent(
+                action, side, 1, px, 1, 1, 1, is_tob=True  # type: ignore[arg-type]
+            )
     for action in get_args(Action):
         yield MboEvent(action, "N", 1, 100, 1, 1, 1)
 
