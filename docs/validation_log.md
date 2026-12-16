@@ -478,3 +478,14 @@ When MBP-1 is blank and when it is not has not been fully worked out: the best s
 **Effect on earlier results.** The ES and NQ days contain no trade-only events ending on `N`, so their passes, including the held-out pass T1, never tested closing records.
 
 **Inquiry.** Sent to Databento on 2026-12-16 with five short raw-record examples. It asks whether these records are intentional, when they should appear, what they should contain, whether the logic changed between the two files, and how such changes can be detected. The closing-record rule stays as it is until there is an answer.
+
+## 2026-12-16: Registration — book error handling, regression on owned files (S1, S2)
+
+**Change.** A cancel with an unknown order ID, or on the wrong side, now raises `BookError`. So does a cancel or modify of an order whose level was replaced by a top-of-book update. A rejected event leaves the book unchanged. Before, some of these raised `KeyError`, and some partial cancels reduced the wrong level without an error. No valid event should behave differently.
+
+**Tests.** All files are owned, so the cost is $0.
+
+| # | Check | Data | Pass rule |
+|---|---|---|---|
+| S1 | Replay every MBO record through the book at `d9891f6` and the changed book | ES 2025-12-01; NQ 2026-01-09 and ES 2026-02-06 (second copies); CL 2026-03-11; NQ 2026-10-14; CL, ZN and SR3 2026-11-12; the Phase 1 XNAS day | No error from either book; the same best bid and ask (price, size, count) after every record; identical full order queues and order index every 1,000,000 records and at the end |
+| S2 | Rerun G1 | CL MBP-1 2026-03-11 | Equal record counts and 0 differing records |

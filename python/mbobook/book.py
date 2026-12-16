@@ -241,7 +241,11 @@ class Book:
     # ---- mutation API ----------------------------------------------------
 
     def apply(self, event: MboEvent) -> None:
-        """Apply a single event to the book."""
+        """Apply a single event to the book.
+
+        Raises :class:`BookError` if the event is inconsistent with the book,
+        which is then left unchanged.
+        """
         action = event.action
         # Trade, Fill, or None: no change to resting orders
         if action in ("T", "F", "N"):
@@ -298,18 +302,22 @@ class Book:
         level.agg_count += 1
 
     def _cancel(self, event: MboEvent, price: int) -> None:
-        order = self.orders_by_id[event.order_id]
+        order = self.orders_by_id.get(event.order_id)
+        if order is None:
+            raise BookError(f"Cancel for unknown order_id={event.order_id}")
+        if order.side != event.side:
+            raise BookError(f"Order {event.order_id} changed side on Cancel")
         if order.price != price:
             raise BookError(
                 f"Cancel price {price} != stored price {order.price} "
                 f"for order_id={event.order_id}"
             )
-        level = self._get_level(price, event.side)
         if event.size > order.size:
             raise BookError(
                 f"Cancel size {event.size} > order size {order.size} "
                 f"for order_id={event.order_id}"
             )
+        level = self._level_of(order)
         order.size -= event.size
         level.agg_size -= event.size
         if order.size == 0:
@@ -331,7 +339,7 @@ class Book:
         order_id = event.order_id
         new = Order.from_event(event, price)
         old_size = order.size
-        level = self._get_level(order.price, order.side)
+        level = self._level_of(order)
         if order.price != price:
             # Price change: loses queue priority
             del level.queue[order_id]
@@ -362,6 +370,17 @@ class Book:
         if side == "B":
             return self.bids
         raise ValueError(f"Invalid {side=}")
+
+    def _level_of(self, order: Order) -> LevelOrders:
+        """The level whose queue holds ``order``.
+
+        A top-of-book update replaces a side's levels but leaves older order IDs
+        indexed, so an indexed order is not always still in the book.
+        """
+        level: LevelOrders | None = self._side_levels(order.side).get(order.price)
+        if level is None or order.order_id not in level.queue:
+            raise BookError(f"Order {order.order_id} is no longer in the book")
+        return level
 
     def _get_level(self, price: int, side: str) -> LevelOrders:
         levels = self._side_levels(side)
