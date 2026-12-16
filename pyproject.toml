@@ -34,7 +34,9 @@ packages = ["python/mbobook"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not slow and not data'"
 markers = [
+    "slow: the largest exhaustive search, about a minute (always run in CI)",
     "data: requires locally cached Databento data (skipped in CI)",
 ]
 

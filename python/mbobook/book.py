@@ -208,17 +208,24 @@ class Book:
             return None
 
     def get_order(self, id: int) -> Order | None:
-        return self.orders_by_id.get(id)
+        """Return the resting order *id*, or ``None`` if it is not in the book."""
+        order = self.orders_by_id.get(id)
+        if order is None or self._find_level(order) is None:
+            return None
+        return order
 
     def get_queue_pos(self, id: int) -> int | None:
-        """Return cumulative size ahead of *id* at its price level."""
-        order = self.get_order(id)
-        if order is None:
+        """Return cumulative size ahead of *id* at its price level.
+
+        Returns ``None`` if the order is not in the book.
+        """
+        order = self.orders_by_id.get(id)
+        level = None if order is None else self._find_level(order)
+        if level is None:
             return None
-        level = self._get_level(order.price, order.side)
-        return sum(
-            o.size for o in takewhile(lambda o: o.order_id != id, level.queue.values())
-        )
+        # Compare queue keys: a top-of-book update can carry any order ID.
+        ahead = takewhile(lambda item: item[0] != id, level.queue.items())
+        return sum(o.size for _, o in ahead)
 
     def get_snapshot(self, level_count: int = 1) -> list[LevelPair]:
         """Return ``level_count`` levels of the book, best first."""
@@ -371,14 +378,20 @@ class Book:
             return self.bids
         raise ValueError(f"Invalid {side=}")
 
-    def _level_of(self, order: Order) -> LevelOrders:
-        """The level whose queue holds ``order``.
+    def _find_level(self, order: Order) -> LevelOrders | None:
+        """The level whose queue holds ``order``, if it is still in the book.
 
         A top-of-book update replaces a side's levels but leaves older order IDs
         indexed, so an indexed order is not always still in the book.
         """
         level: LevelOrders | None = self._side_levels(order.side).get(order.price)
         if level is None or order.order_id not in level.queue:
+            return None
+        return level
+
+    def _level_of(self, order: Order) -> LevelOrders:
+        level = self._find_level(order)
+        if level is None:
             raise BookError(f"Order {order.order_id} is no longer in the book")
         return level
 

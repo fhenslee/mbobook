@@ -232,6 +232,21 @@ def test_missing_price_on_non_tob_raises() -> None:
         Book().apply(ev("A", "B", 1, None, 5))
 
 
+def test_order_replaced_by_top_of_book_update_is_not_reported() -> None:
+    # One book where the old level is gone, and one where it has the same price.
+    for price in (101, 100):
+        book = book_with(
+            ev("A", "B", 1, 100, 5), ev("A", "B", 0, price, 9, is_tob=True)
+        )
+        assert book.get_order(1) is None
+        assert book.get_queue_pos(1) is None
+
+
+def test_queue_position_ignores_the_id_on_a_top_of_book_update() -> None:
+    book = book_with(ev("A", "B", 1, 100, 9, is_tob=True), ev("A", "B", 1, 100, 5))
+    assert book.get_queue_pos(1) == 9
+
+
 LOCKED = (ev("A", "B", 1, 100, 5), ev("A", "A", 2, 100, 7))  # both sides at 100
 REPLACED = (  # a top-of-book update replaced the level that held order 1
     ev("A", "B", 1, 100, 5),

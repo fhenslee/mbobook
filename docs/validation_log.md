@@ -489,3 +489,35 @@ When MBP-1 is blank and when it is not has not been fully worked out: the best s
 |---|---|---|---|
 | S1 | Replay every MBO record through the book at `d9891f6` and the changed book | ES 2025-12-01; NQ 2026-01-09 and ES 2026-02-06 (second copies); CL 2026-03-11; NQ 2026-10-14; CL, ZN and SR3 2026-11-12; the Phase 1 XNAS day | No error from either book; the same best bid and ask (price, size, count) after every record; identical full order queues and order index every 1,000,000 records and at the end |
 | S2 | Rerun G1 | CL MBP-1 2026-03-11 | Equal record counts and 0 differing records |
+
+## 2026-12-16: Results — book error handling, regression on owned files (S1, S2)
+
+Run once each, on commit `0a8642c`. Cost: $0.
+
+| Test | Data | Records | Result |
+|---|---|---:|---|
+| S1 | ES 2025-12-01 | 14,358,739 | **PASS** |
+| S1 | ES 2026-02-06 | 16,842,319 | **PASS** |
+| S1 | NQ 2026-01-09 | 16,631,649 | **PASS** |
+| S1 | NQ 2026-10-14 | 29,947,443 | **PASS** |
+| S1 | CL 2026-03-11 | 7,342,441 | **PASS** |
+| S1 | CL 2026-11-12 | 4,485,882 | **PASS** |
+| S1 | ZN 2026-11-12 | 7,035,925 | **PASS** |
+| S1 | SR3 2026-11-12 | 1,010,898 | **PASS** |
+| S1 | XNAS.ITCH CAR 2026-04-22 | 740,617 | **PASS** |
+| S2 | CL MBP-1 2026-03-11 | 2,791,398 | **PASS**, 0 differing |
+
+Neither book raised an error on any day. None of these 98,395,913 messages hit the cases that changed, so earlier results are unaffected.
+
+## 2026-12-16: Exhaustive search of small books
+
+A new test applies every event in a small alphabet (two order IDs, two prices, sizes 0 to 2) to every book reachable from empty. After each event it checks the book's invariants and compares every query with a simple second implementation that shares no code with it.
+
+It found two more gaps, both in queries only; neither changes the stored book:
+
+- `get_order` and `get_queue_pos` did not treat an order whose level was replaced by a top-of-book update as gone. They now return `None`, as Databento's published Rust example does.
+- `get_queue_pos` gave a wrong answer when a top-of-book update at the same price carried the same order ID.
+
+It also found an undecided case: the book accepts cancels and modifies marked top-of-book, which Databento's documentation does not describe. They are left out of the search until their meaning is decided.
+
+S1 and S2 were not rerun after these two fixes, because MBP generation uses neither query.
