@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,19 @@ def test_write_then_validate_round_trip(tmp_path: Path) -> None:
     assert getattr(store.schema, "value", str(store.schema)) == "mbp-1"
     report = validate_mbp(src, out)
     assert report.passed and report.generated == report.reference == 4
+
+
+def test_report_identifies_both_files_by_content(tmp_path: Path) -> None:
+    src, out = tmp_path / "mbo.dbn", tmp_path / "mbp1.dbn"
+    write_mbo(src, session())
+    write_mbp(src, out)
+    report = validate_mbp(src, out)
+    for file, path in ((report.mbo_file, src), (report.mbp_file, out)):
+        data = path.read_bytes()
+        assert file is not None
+        assert (file.name, file.bytes) == (path.name, len(data))
+        assert file.sha256 == hashlib.sha256(data).hexdigest()
+        assert file.sha256 in report.summary()
 
 
 def test_field_difference_is_named() -> None:

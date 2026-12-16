@@ -26,7 +26,7 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
 
 ### Market-by-price from market-by-order
 
-`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows the emission rules observed in Databento's MBP-1; see [`mbobook/mbp.py`](python/mbobook/mbp.py).
+`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files, with known gaps (see [Validation](#validation)); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
 
 ```python
 from mbobook import MbpBuilder
@@ -64,13 +64,20 @@ The book follows Databento's published
 
 Results are recorded in [docs/validation_log.md](docs/validation_log.md), an append-only log. Each pass rule is committed before the run it judges.
 
-**Exact MBP-1 replication.** MBP-1 records generated from Databento MBO were compared field by field with Databento's own MBP-1 for the same session:
+**MBP replication.** Generated MBP records are compared with Databento's own file by position, field by field. A test passes only if both have the same number of records and none differ. **Replication is not exact in general yet:**
 
-| Session | Generated | Databento | Differing records |
-|---------|----------:|----------:|------------------:|
-| GLBX.MDP3 ES (front month), 2025-12-01 | 9,336,159 | 9,336,159 | 0 |
+| Files | Role | Result |
+|-------|------|--------|
+| ES, NQ, CL: five MBP-1 and two MBP-10 comparisons, each between files of the same Databento version | Development: used to infer the rules | 0 differences in 64,797,878 records |
+| CL, ZN, SR3 on 2026-11-12, each at MBP-1 and MBP-10 | Held out: first run on unseen files | All six fail |
 
-The emission rules were inferred on that day, so this is a development-day result. Confirmation on a held-out day is still pending. MBP-10 output is produced by the same rules but has not yet been checked against a Databento reference.
+In the three held-out tests traced so far, every difference is in one rare kind of record: the one published when an exchange event contains a trade but leaves the visible book unchanged. Its `action`, `side`, `price` or `size` can be wrong, or it can be published when Databento publishes nothing. Book levels agreed on every record present in both files.
+
+**Compare files downloaded together.** Databento reprocesses history. Around August 2026, for example, the end-of-event flag on some GLBX events moved from the last order record to a separate `N` record. An MBO file from before such a change will not reproduce an MBP file from after it, even though neither is wrong. So:
+
+- Download the MBO and MBP files for a day at the same time.
+- Note the `last_modified_date` that Databento's `metadata.get_dataset_condition` reports for the day. This project has not found that date inside the files themselves.
+- Keep the SHA-256 values that the validator prints. They identify exactly which files a result covers.
 
 **Equivalence with the original engine.** Replaying full sessions through `mbobook` and through the engine it was extracted from gives identical results at every end-of-event boundary: the same aggregated BBO and the same per-publisher top-10 depth. Periodic deep checks also found identical full order queues.
 
@@ -84,7 +91,7 @@ The emission rules were inferred on that day, so this is a development-day resul
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
-| 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | MBP-1 exact on development day; held-out day and MBP-10 pending |
+| 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
 | 3 | Rust core via PyO3, exact equivalence to the Python engine | planned |
 | 4 | Descriptive microstructure analytics | planned |
 

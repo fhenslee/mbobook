@@ -406,3 +406,38 @@ An extra record shifts every later one, so for U1-U4 the number of extra records
 **Files differ by convention.** In CL 2026-03-11 (modified August 2026) closing records carry the held record's own side. In the traced 2026-11-12 files their side is always `N`. The MBP-1 and MBP-10 files for 2026-11-12 also differ from each other: MBP-1 uses the held record once and then publishes a blank `N` record, while MBP-10 repeats it. The cause of the extra records in U1 is not known yet.
 
 **Status.** No rule in the package has changed. 2026-11-12 is now a development day for CL, ZN and SR3.
+
+## 2026-12-15: Record — exact files behind the MBP results
+
+Databento reprocesses history, so a result applies to files, not only to days. These are the files used by every MBP test above. All are GLBX.MDP3. From now on the validator prints each file's SHA-256 with its result.
+
+"Modified" is the date Databento reported for that day when the file was bought; it was not recorded for the earliest files. Download dates are UTC; those marked "file time" are taken from the file system.
+
+| Symbol | Day | Schema | Bytes | Modified | Downloaded | SHA-256 |
+|---|---|---|---:|---|---|---|
+| ES.n.0 | 2025-12-01 | mbo | 219,904,430 | not recorded | 2025-12-03 (file time) | `58770b39d0388ad75171f1d8d742bf88f513fba875c523f7111f83b0859b4216` |
+| ES.n.0 | 2025-12-01 | mbp-1 | 171,071,974 | not recorded | 2026-03-19 (file time) | `7b418282b3bb3060140874afeccc4d87c5dc589ed309fdde0169ba06d5d33a05` |
+| ES.n.0 | 2025-12-01 | mbp-10 | 280,031,132 | not recorded | 2026-12-15 (file time) | `dab6ffc7c3daa9f68423e345a2dcf6af806098bf2f741c3b79d711380f2a162d` |
+| NQ.n.0 | 2026-01-09 | mbo | 320,633,010 | not recorded | 2026-07-07 (file time) | `d96d5b6c67498447bc37eae0cb6738375bb390ef169ea33278a14a93e2770128` |
+| NQ.n.0 | 2026-01-09 | mbo (second copy) | 323,555,902 | 2026-08-27 | 2026-12-15 | `466e8cb974e776b3d76ef61fe36295a3f4b695f49fe74fd4e9026ae54d461e78` |
+| NQ.n.0 | 2026-01-09 | mbp-1 | 201,640,235 | not recorded | 2026-12-15 (file time) | `63d04bbbcd2fb779d0a84abcca503573854f93464d545a2359a41e63d15017e0` |
+| ES.n.0 | 2026-02-06 | mbo | 295,339,844 | not recorded | 2026-07-04 (file time) | `0c3aa1b53715367cb04fef7c1a106ef2a4cecbbb439e42a4184459afbad76935` |
+| ES.n.0 | 2026-02-06 | mbo (second copy) | 295,360,851 | 2026-08-27 | 2026-12-15 | `b156d8fa17ae127c0928ba30a768d71043bd6a039b390f100b94e532ad5a0a57` |
+| ES.n.0 | 2026-02-06 | mbp-1 | 210,157,390 | not recorded | 2026-12-15 (file time) | `6549914f55e0ba0557ca43e8c1ffe4839f0f7bbdb0c57e7f7f60c80a23b62154` |
+| ES.n.0 | 2026-02-06 | mbp-10 | 341,485,545 | not recorded | 2026-12-15 (file time) | `45ddf533618bff793efa845896779262dc6232edc835c8ba98b152c7ceac808f` |
+| CL.v.0 | 2026-03-11 | mbo | 137,919,723 | 2026-08-27 | 2026-12-15 | `6740ed24bc11e0467144e4f93d1d7d9969b529631390059a2a43153527998006` |
+| CL.v.0 | 2026-03-11 | mbp-1 | 63,827,743 | 2026-08-27 | 2026-12-15 | `be4b2f2d286d8a1a77b5aea16bd14e465455a33a2a9b4fababe69d95f8c09336` |
+| CL.v.0 | 2026-03-11 | mbp-10 | 120,347,176 | 2026-08-27 | 2026-12-15 | `e468ea2d1567e65debe126ad4dcbb055cfef8f4f67d0f3055428f238a4bd9cec` |
+| NQ.n.0 | 2026-10-14 | mbo | 602,391,872 | 2026-10-15 | 2026-12-15 | `245f141bfffae402d2f293b25dd92bebccb710714afe5dcb3c4a3c1f3d909f8b` |
+| NQ.n.0 | 2026-10-14 | mbp-1 | 347,032,635 | 2026-10-15 | 2026-12-15 | `1df1dfe61f87f774097d677f580121395692d773dc05e0a8b1641709c28f4c50` |
+| CL.v.0 | 2026-11-12 | mbo | 85,862,149 | 2026-11-14 | 2026-12-16 | `ce036c47ad90b4305871bb5c1ba735b17fecaf81e20ae859377773429107e98e` |
+| CL.v.0 | 2026-11-12 | mbp-1 | 51,633,769 | 2026-11-14 | 2026-12-16 | `240ff65330f6eef1e1e7c619017913ad5648bc2099d586fa8f438e1532b800f6` |
+| CL.v.0 | 2026-11-12 | mbp-10 | 82,779,616 | 2026-11-14 | 2026-12-16 | `9854351d5825696287dc3c2b5328ab17964ff9f868788026e396f7e6a715db2b` |
+| SR3.v.0 | 2026-11-12 | mbo | 19,619,626 | 2026-11-14 | 2026-12-16 | `9d7555e486435f40ad15e6619d9b4868d729d2dfc56d324622b946f5e2bfd070` |
+| SR3.v.0 | 2026-11-12 | mbp-1 | 14,757,423 | 2026-11-14 | 2026-12-16 | `9c24e0da239f02589115901d2713106c1f3c5dbef055771eada1976dbd1e1b19` |
+| SR3.v.0 | 2026-11-12 | mbp-10 | 19,268,387 | 2026-11-14 | 2026-12-16 | `6766e7174dc7da8815291735c105d7f5bbdbbb357a5a8e4a9b0a44580d89195b` |
+| ZN.v.0 | 2026-11-12 | mbo | 114,311,660 | 2026-11-14 | 2026-12-16 | `344acafb9d1ea42b126871aba383edf2b96d2659905f4d2f4612ed181bc6ac27` |
+| ZN.v.0 | 2026-11-12 | mbp-1 | 80,833,789 | 2026-11-14 | 2026-12-16 | `bccbdc8a1b2eda708b1a6bb5e958b5a66674be2406adbc040168b9a03617bc49` |
+| ZN.v.0 | 2026-11-12 | mbp-10 | 120,381,811 | 2026-11-14 | 2026-12-16 | `4d1588639f0848194d7763f64e5838f42b062e1a920eda622c5d23d2a3b19769` |
+
+Where an MBO file has a second copy, H1, H2 and H10 used the first copy, and V1, V2, E2, E3, F10, G4, G5 and G7 used the second.

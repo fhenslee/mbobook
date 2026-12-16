@@ -14,6 +14,10 @@ There is no join and no resynchronisation: one missing or extra record shifts
 everything after it, and the first difference shows where. The run passes
 only if both streams have the same length and no record differs.
 
+Both files should be downloaded together. Databento reprocesses history, and
+files from before and after a change can differ without either being wrong. The
+report gives each file's SHA-256, so a result names the exact files it covers.
+
 Usage::
 
     python -m mbobook.databento.validate MBO.dbn.zst MBP.dbn.zst
@@ -22,6 +26,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 import time
 from collections import Counter
@@ -85,6 +90,22 @@ class Difference:
         return sorted(k for k in keys if self.generated.get(k) != self.reference.get(k))
 
 
+@dataclass(frozen=True, slots=True)
+class FileId:
+    """Identifies one input file by content."""
+
+    name: str
+    bytes: int
+    sha256: str
+
+    @classmethod
+    def of(cls, path: str | Path) -> FileId:
+        path = Path(path)
+        with path.open("rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
+        return cls(path.name, path.stat().st_size, digest)
+
+
 @dataclass(slots=True)
 class ValidationReport:
     generated: int = 0
@@ -93,13 +114,20 @@ class ValidationReport:
     field_counts: Counter[str] = field(default_factory=Counter)
     examples: list[Difference] = field(default_factory=list)
     seconds: float = 0.0
+    mbo_file: FileId | None = None
+    mbp_file: FileId | None = None
 
     @property
     def passed(self) -> bool:
         return self.generated == self.reference and self.differing == 0
 
     def summary(self) -> str:
-        lines = [
+        lines = []
+        for label, file in (("MBO", self.mbo_file), ("MBP", self.mbp_file)):
+            if file is not None:
+                lines.append(f"{label} file  {file.name} ({file.bytes:,} bytes)")
+                lines.append(f"  sha256  {file.sha256}")
+        lines += [
             f"Generated records   {self.generated:>14,}",
             f"Reference records   {self.reference:>14,}",
             f"Differing records   {self.differing:>14,}",
@@ -154,9 +182,12 @@ def validate_mbp(
         raise ValueError(f"{mbo_path}: expected schema mbo, got {mbo_schema}")
     if ref_schema not in _DEPTH:
         raise ValueError(f"{mbp_path}: expected mbp-1 or mbp-10, got {ref_schema}")
-    return compare_records(
+    mbo_file, mbp_file = FileId.of(mbo_path), FileId.of(mbp_path)
+    report = compare_records(
         iter_mbp(mbo, _DEPTH[ref_schema]), ref, max_examples=max_examples
     )
+    report.mbo_file, report.mbp_file = mbo_file, mbp_file
+    return report
 
 
 def main(argv: list[str] | None = None) -> int:
