@@ -1,0 +1,480 @@
+# Validation log
+
+This log is append-only. Each entry gives its date. A correction is added as a new entry; earlier entries are never edited. Pass rules are committed before the run they judge.
+
+## 2026-12-14: BBO check against Databento MBP-1 (ES, 2025-12-01)
+
+**Registered** in commit `55e7c49`, before the run.
+
+At every MBO F_LAST, compare the aggregated BBO (price, size, count) with the MBP-1 row that has the same `(instrument_id, ts_event, sequence)` key. If several rows share a key, the last one is kept.
+
+Pass rule: 0 matched mismatches and 0 MBP-1 keys left unmatched.
+
+**Data:** GLBX.MDP3 ES.n.0 on 2025-12-01. MBO and MBP-1 were both already cached, so this cost $0.
+
+**Result: FAIL.**
+
+| | Count |
+|---|---:|
+| MBO records | 14,358,739 |
+| F_LAST events | 12,130,755 |
+| Matched to an MBP-1 row | 8,872,893 |
+| Matched OK | 8,872,880 |
+| **Matched mismatch** | **13** |
+| Carry-forward (no row at key) | 3,257,862 |
+| Carry-forward mismatch | 0 |
+| MBP-1 F_LAST rows / distinct keys | 8,872,886 / 8,872,876 |
+| MBP-1 keys left unmatched | 0 |
+
+**Cause.** Every one of the 13 mismatches is an F_LAST sub-event that shares its `(ts_event, sequence)` key with later sub-events. Databento publishes one MBP-1 row per sub-event, but the "last row wins" join compares all of them with the final row. In each case the reconstructed state equals an earlier MBP-1 row at the same key, or the row just before it. The mismatches come from the join design; none is a reconstruction error.
+
+**Cross-check.** atlas `validate_book`, the code path this replaces, run on the same cache reports the same 13 mismatches at identical MBO indices. Its other counts differ by exactly one. That is the session-snapshot MBP-1 row with `flags = 0xa8`, which atlas drops because it filters on `flags == F_LAST`; this validator keeps it because it tests the F_LAST bit.
+
+**Disposition.** The BBO-check design is retired rather than amended. It is replaced by the exact-replication test registered below, which compares records by position and so needs no join.
+
+## 2026-12-14: Registration — exact MBP-1 replication from MBO (ES, 2025-12-01)
+
+**Claim under test.** mbobook can generate Databento's MBP-1 from MBO.
+
+**Method.** Generate an MBP-1 record stream from the cached MBO file. Compare it with Databento's MBP-1 file record by record, by position. Every field of every record is compared:
+
+- `rtype`, `publisher_id`, `instrument_id`, `ts_event`, `ts_recv`, `ts_in_delta`, `sequence`
+- `action`, `side`, `price`, `size`, `flags`, `depth`
+- `bid_px`, `ask_px`, `bid_sz`, `ask_sz`, `bid_ct`, `ask_ct`
+
+**Pass rule.** Equal record counts and 0 differing records.
+
+**Development day.** The emission rules (when a record is emitted, and which values it carries) are not fully documented. They will be inferred on this same day. A pass on ES 2025-12-01 therefore shows the rules can reproduce that day; it is not evidence that they hold on other days. Every inferred rule is listed in the docs, labeled "observed", and covered by a synthetic test.
+
+**Held-out confirmation.** This is a separate later step. It needs an MBP-1 day that played no part in development. Any download for it gets a `get_cost` check first, with the dollar amount registered here beforehand. Until it passes, the claim is limited to the development day.
+
+**MBP-10.** The same test at depth 10 is registered later, together with the cost of MBP-10 data for the same day, before any purchase.
+
+## 2026-12-14: Result — exact MBP-1 replication (ES, 2025-12-01, development day)
+
+**Result: PASS on the development day.**
+
+Command: `python -m mbobook.databento.validate <MBO> <MBP-1>`. Every field of every record was compared by position:
+
+| | Count |
+|---|---:|
+| Generated MBP-1 records | 9,336,159 |
+| Databento MBP-1 records | 9,336,159 |
+| Differing records | 0 |
+
+The run took 409 s and cost $0, since both files were cached.
+
+**How the emission rules were found.** They were inferred on this day using an exploratory positional diff, which was not committed. Each fix came from inspecting the first remaining divergence:
+
+1. Book changes publish only at F_LAST, carrying the state after the whole event. Trades publish immediately, mid-event, with their own flags (0x00).
+2. The start-of-session snapshot (F_SNAPSHOT) publishes a single record, at its F_LAST, with side `N`.
+3. A record's side is the side whose top level changed since the previous F_LAST, or `N` if both changed. It is not the side of the F_LAST event. This accounted for every `CA`→`CN` / `CA`→`CB` relabeling.
+
+These rules are now `mbobook.mbp.MbpBuilder`, with one synthetic test per rule in `tests/test_mbp.py`.
+
+**Scope of the claim.** The rules were fitted to this day, so this result shows they *can* reproduce Databento's MBP-1 for one full ES session. It does not show that they generalize. That needs the held-out confirmation registered above, run on a day that played no part in development.
+
+**Not yet verified:**
+- depth > 1 (MBP-10), including the `depth` field;
+- multi-publisher datasets;
+- venues other than GLBX.MDP3.
+
+## 2026-12-14: Registration — held-out MBP-1 and MBP-10 confirmation
+
+**Frozen code.** The rules are frozen at commit `7f9ea46` (`mbobook.mbp.MbpBuilder`). None of these files were used to develop them. Each test below runs once; the first run's result is the result.
+
+**Tests.** Each test generates MBP from the cached MBO for the same symbol and day, then compares it with the reference file record by record, by position, on every field:
+
+| # | Reference | Kind | MBO input (cached) | Quoted cost |
+|---|---|---|---|---:|
+| H1 | GLBX.MDP3 ES.n.0 MBP-1, 2026-02-06 | Held-out day, same product | ES.n.0 MBO 2026-02-06 | $1.38 |
+| H2 | GLBX.MDP3 NQ.n.0 MBP-1, 2026-01-09 | Held-out day, other product | NQ.n.0 MBO 2026-01-09 | $1.26 |
+| D10 | GLBX.MDP3 ES.n.0 MBP-10, 2025-12-01 | MBP-10, development day | ES.n.0 MBO 2025-12-01 | $1.96 |
+| H10 | GLBX.MDP3 ES.n.0 MBP-10, 2026-02-06 | MBP-10, held-out day | ES.n.0 MBO 2026-02-06 | $2.28 |
+
+**Pass rule for each test.** Equal record counts and 0 differing records.
+
+**Spending cap.** $7.00 in total. Before each download, the price is re-quoted. Nothing is downloaded if:
+- a file's new quote is more than $0.05 above its quote above, or
+- buying it would take the running total above $7.00.
+
+**If a test fails.** It is logged as FAIL with its first differences, and the cause is diagnosed. Changing a rule in response starts a new development iteration on the failing day. Claiming the changed rules generalize would then need another unused held-out day, registered separately.
+
+**Scope of the D10 / H10 claims.** The MBP-10 rules are the MBP-1 rules applied to the top 10 levels. The `depth` field is set to the shallowest changed level. Both are predictions, not fits. D10 tests the predictions on the day the MBP-1 rules came from; H10 tests them on a held-out day.
+
+## 2026-12-14: Results — held-out MBP-1 (H1, H2)
+
+Code was frozen at `7f9ea46`; each test was run once. Total spent: $6.89 of the $7.00 cap.
+
+| Test | Generated | Reference | Differing | Fields that differ | Result |
+|---|---:|---:|---:|---|---|
+| H1 ES MBP-1 2026-02-06 | 10,307,626 | 10,307,626 | 778 | `sequence`, `ts_recv`, `ts_in_delta` | **FAIL** |
+| H2 NQ MBP-1 2026-01-09 | 9,417,340 | 9,417,340 | 77,869 | `sequence`, `ts_recv`, (77,830) `ts_in_delta` | **FAIL** |
+
+**What matched on both days.**
+- Record counts are equal.
+- No record differs in `action`, `side`, `price`, `size`, `flags`, `depth` or any level field.
+- So the emission rules and the reconstructed book held. The only differences are in the packet header fields copied from MBO.
+
+**Example.** In the first difference on each day, the reference row has the same `ts_event` and a sequence one higher than the MBO record we copied from, and a later `ts_recv`. Databento seems to take these header fields from a different MBO record (probably a later packet) than the F_LAST record.
+
+The cause is undiagnosed. Under the registration this is a FAIL. Fixing it would be a new development iteration and would need a new held-out day.
+
+D10 and H10 (MBP-10) were still running when the session paused, so they have no results yet.
+
+## 2026-12-15: Diagnosis — H1 / H2 header differences, and a prediction for D10
+
+**MBP-10 runs restarted.** The first D10 and H10 runs were killed when the session ended and wrote no output. They were started again with the same frozen code (`7f9ea46`). No MBP-10 result had been seen when this entry was written.
+
+**What the differing records look like.** A reference header was looked up in the MBO file by `(ts_event, sequence)`. It was missing for:
+
+| | Development (ES 2025-12-01) | H1 (ES 2026-02-06) | H2 (NQ 2026-01-09) |
+|---|---:|---:|---:|
+| Reference rows whose header is not in MBO | 0 | 778 | 77,867 |
+| ...with sequence one higher than MBO's for that event | – | 777 | 77,865 |
+| ...whose packet sequence appears nowhere in the MBO file | – | 385 | 54,233 |
+
+The H2 count is 2 below the 77,869 differing records because the lookup only tests whether the pair exists somewhere in MBO. For the last row of the table, no rule applied to these MBO files could produce the reference header.
+
+**File vintage.** Databento's dataset-condition metadata gives a last-modified date for each day:
+
+| Day | Databento last modified | MBO downloaded | MBP-1 downloaded |
+|---|---|---|---|
+| ES 2025-12-01 | 2026-08-28 | 2025-12-03 | 2026-03-19 |
+| NQ 2026-01-09 | 2026-08-27 | 2026-07-07 | 2026-12-14 |
+| ES 2026-02-06 | 2026-08-27 | 2026-07-03 | 2026-12-14 |
+
+The development pair was downloaded entirely before the modification. H1 and H2 each compare an MBO file from before it with an MBP-1 file from after it.
+
+**Hypothesis (not yet confirmed).** The August modification changed which packet supplies `sequence`, `ts_recv` and `ts_in_delta` for some events. H1 and H2 then differ because the files are from different vintages, not because a rule is wrong.
+
+**Prediction, made before D10 finished.** D10 pairs the December 2025 MBO file with an MBP-10 file downloaded on 2026-12-14. If the hypothesis is right, D10 will show the same header-only differences on the development day. If D10 shows none, the hypothesis is in trouble.
+
+H1 and H2 remain FAIL as registered.
+
+## 2026-12-15: Registration — H1 / H2 rerun with same-vintage MBO (V1, V2)
+
+**Purpose.** Test the file-vintage hypothesis above. The only change from H1 and H2 is the MBO input, which is downloaded again so that it postdates Databento's August 2026 modification, as the references do.
+
+| # | MBO input (new download) | Reference (already owned) | Quoted cost |
+|---|---|---|---:|
+| V1 | GLBX.MDP3 ES.n.0 MBO, 2026-02-06 | H1's MBP-1 file | $1.58 |
+| V2 | GLBX.MDP3 NQ.n.0 MBO, 2026-01-09 | H2's MBP-1 file | $1.56 |
+
+**Frozen code.** `7f9ea46`, as for H1 and H2. No rule has changed, so neither day has been used to fit a rule. The differences on both days have been inspected, however, so this is a rerun of a held-out test rather than a first look.
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once.
+
+**Reading the result.**
+- Both pass: the vintage explanation is confirmed, and the rules hold on two days not used to develop them.
+- Either fails: it is logged as FAIL, and the vintage explanation is at best incomplete.
+
+**Spending cap.** $3.25 in total, with each file re-quoted before download and refused if it is more than $0.05 above its quote. The new files are stored apart from the older ones, which are kept.
+
+## 2026-12-15: Results — same-vintage rerun (V1, V2), and the cause
+
+Code frozen at `7f9ea46`; each test was run once. Spent: $3.14 of the $3.25 cap.
+
+| Test | Generated | Reference | Differing positions | Result |
+|---|---:|---:|---:|---|
+| V1 ES MBP-1 2026-02-06 | 10,306,848 | 10,307,626 | 10,302,390 | **FAIL** |
+| V2 NQ MBP-1 2026-01-09 | 9,339,471 | 9,417,340 | 9,417,320 | **FAIL** |
+
+The comparison is by position, so the first missing record shifts every later one. The informative number is the shortfall: 778 records in V1 and 77,869 in V2. Those are exactly the counts that differed in H1 and H2.
+
+**Cause.** The old and new MBO files for each day were compared record by record:
+
+| | ES 2026-02-06 | NQ 2026-01-09 |
+|---|---:|---:|
+| Records, old file | 16,841,464 | 16,514,965 |
+| Records, new file | 16,842,319 | 16,631,649 |
+| Added records, all `N` with flags 0x80 | 855 | 116,684 |
+| Existing records whose flags changed, all 0x80 → 0x00 | 855 | 116,684 |
+
+Nothing else changed, apart from `channel_id` on every NQ record. For these events the new files carry the end-of-event flag on a separate `N` record, with no price, size or order id. It has the same `ts_event` as the event's last order record and, in all but two cases, the next packet sequence.
+
+**What this says about the hypothesis.** The files did change between vintages, and that change produced the H1 and H2 header differences. But V1 and V2 were registered to pass if vintage were the whole story, and they failed. The explanation was incomplete: the rules also lack a case.
+
+**The missing case.** Rule 3 says `N` events never publish. The development day, in its old vintage, had no `N` record ending an event, so the rule was never tested there. The references suggest that such an `N` record does publish if the top levels changed: `ts_recv`, `ts_in_delta` and `sequence` come from the `N` record, and `action`, `price` and `size` from the event's last order record.
+
+**Status.** No rule has been changed. ES 2026-02-06 and NQ 2026-01-09 are now development days for any new rule, so a claim that it generalizes needs another unused day, registered separately.
+
+## 2026-12-15: Registration — end-of-event `N` rule, on three development days
+
+**Rule change (a new development iteration).** Rule 3 is amended, and the rest are unchanged:
+
+- A fill (`F`) never publishes.
+- An `N` event that ends an exchange event (`is_last`) publishes if the top levels changed since the previous end of event. `action`, `price` and `size` come from the event's last order record (`A` / `C` / `M` / `R`). `side`, `depth` and the levels follow rule 4. `ts_event`, `ts_recv`, `ts_in_delta`, `sequence` and `flags` come from the `N` record.
+- An `N` event that ends an exchange event with no order record in it publishes nothing.
+
+This rule was written after seeing the V1 and V2 failures.
+
+**Tests.** All files are already owned, so the cost is $0:
+
+| # | MBO | Reference MBP-1 | Purpose |
+|---|---|---|---|
+| E1 | ES 2025-12-01, old vintage | old vintage | No regression on the original development day |
+| E2 | ES 2026-02-06, fresh | H1's file | New rule, 855 `N` records |
+| E3 | NQ 2026-01-09, fresh | H2's file | New rule, 116,684 `N` records |
+
+**Pass rule for each test.** Equal record counts and 0 differing records.
+
+**Scope.** All three are development days. Passing shows that one set of rules reproduces all three; it is not held-out evidence. If all three pass, the code is frozen and a held-out day is registered with its cost before any purchase.
+
+## 2026-12-15: Results — end-of-event `N` rule (E1, E2, E3)
+
+Run once each, on commit `d7d2965`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| E1 ES 2025-12-01, old vintage | 9,336,159 | 9,336,159 | 0 | **PASS** |
+| E2 ES 2026-02-06, fresh MBO | 10,307,626 | 10,307,626 | 0 | **PASS** |
+| E3 NQ 2026-01-09, fresh MBO | 9,417,340 | 9,417,340 | 0 | **PASS** |
+
+One set of rules now reproduces Databento's MBP-1 on all three development days, 29,061,125 records in total, in both file vintages.
+
+**Scope.** This is still development evidence: the `N` rule was written after inspecting two of these days. H1, H2, V1 and V2 remain FAIL. The rules are now frozen at `d7d2965` for held-out testing.
+
+## 2026-12-15: Results — MBP-10 (D10, H10)
+
+Run once each, on the rules frozen at `7f9ea46` (before the `N` rule). Both used the MBO files from before Databento's August 2026 modification.
+
+| Test | Generated | Reference | Differing | `side` | Header fields | Result |
+|---|---:|---:|---:|---:|---:|---|
+| D10 ES 2025-12-01 | 11,459,437 | 11,459,437 | 2,639 | 1,912 | 738 | **FAIL** |
+| H10 ES 2026-02-06 | 13,310,146 | 13,310,146 | 4,327 | 3,478 | 855 | **FAIL** |
+
+Header fields are `sequence`, `ts_recv` and `ts_in_delta`. Some records differ in both `side` and the header. Record counts, `action`, `price`, `size`, `flags`, `depth` and all ten levels match everywhere.
+
+**Header differences: the D10 prediction was partly right.** They do appear on the development day, as predicted, which supports the file-vintage explanation. The prediction said *only* header fields would differ, and `side` differs too. H10's 855 is the number of `N` records Databento added to that day's MBO.
+
+**`side` differences: a wrong rule at depth > 1.** The rule sets `side` to `N` if both sides changed anywhere in the top 10 levels. A check on the two reference files alone, comparing each book-change record with the previous one, gives:
+
+| Rule for `side` | Wrong, 2025-12-01 | Wrong, 2026-02-06 |
+|---|---:|---:|
+| Any of the ten levels (current) | 1,912 | 3,478 |
+| Shallowest changed level only | 0 | 0 |
+
+The two rules are identical at depth 1, so no MBP-1 result is affected. The rule has not been changed yet. Both days are now development days for MBP-10.
+
+## 2026-12-15: Registration — shallowest-level `side` rule, and the MBP-10 development check (F10)
+
+**Rule change (a new development iteration).** In rule 4, `side` is taken from the shallowest changed level only: the side that changed at that level, or `N` if both changed there. `depth` is the index of that level, as before. At depth 1 this is the same rule, so MBP-1 output cannot change.
+
+**Test.** F10 generates MBP-10 from the fresh ES.n.0 2026-02-06 MBO file and compares it with H10's reference. Both files are already owned, so the cost is $0.
+
+**Pass rule.** Equal record counts and 0 differing records.
+
+**Scope.** This is a development day: the rule was found on this reference file. If F10 passes, the code is frozen and held-out MBP-1 and MBP-10 tests are registered before any purchase. If it fails, nothing is bought.
+
+## 2026-12-15: Result — MBP-10 development check (F10)
+
+Run once, on commit `542d58d`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| F10 ES MBP-10 2026-02-06, fresh MBO | 13,310,146 | 13,310,146 | 0 | **PASS** |
+
+## 2026-12-15: Registration — held-out MBP-1 and MBP-10 (T1, T2, T3)
+
+**Frozen code.** `542d58d`. Neither day has been downloaded or inspected, and no rule was developed on CL data.
+
+| # | Generated from | Reference | Why this day |
+|---|---|---|---|
+| T1 | NQ.n.0 MBO, 2026-10-14 | NQ.n.0 MBP-1 | Recent day, published after the August 2026 modification |
+| T2 | CL.v.0 MBO, 2026-03-11 | CL.v.0 MBP-1 | Product not used before; a day modified in August 2026 |
+| T3 | CL.v.0 MBO, 2026-03-11 | CL.v.0 MBP-10 | The same, at depth 10 |
+
+All are GLBX.MDP3, and all files for a day are downloaded together so their versions match.
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once, and its first result is the result.
+
+**Reading the result.**
+- T1 and T2 both pass: the MBP-1 rules hold on two unseen days, one of them a new product.
+- T3 passes: the MBP-10 rules hold on one unseen day of one new product.
+- Any failure is logged as FAIL and diagnosed. A rule change would need another unused day.
+- No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
+
+**Spending.** Five files, quoted at $6.65 and capped at $6.80 in total: NQ MBO $2.81 and MBP-1 $2.10; CL MBO $0.69, MBP-1 $0.37 and MBP-10 $0.68. Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
+
+## 2026-12-15: Results — held-out tests (T1, T2, T3)
+
+Run once each, on frozen code `542d58d`. Spent: $6.66 of the $6.80 cap.
+
+| Test | Generated | Reference | Differing positions | Missing | Result |
+|---|---:|---:|---:|---:|---|
+| T1 NQ MBP-1 2026-10-14 | 15,651,499 | 15,651,499 | 0 | 0 | **PASS** |
+| T2 CL MBP-1 2026-03-11 | 2,777,747 | 2,791,398 | 2,791,286 | 13,651 | **FAIL** |
+| T3 CL MBP-10 2026-03-11 | 3,970,059 | 3,983,710 | 3,983,573 | 13,651 | **FAIL** |
+
+In T2 and T3 the first missing record shifts every later one, so the number missing is the informative one.
+
+**What this supports.** The MBP-1 rules held on an unseen NQ day. They did not hold on CL, a product they had not been developed on, so they do not generalize across GLBX products as they stand. MBP-10 has no held-out pass.
+
+**Diagnosis (T2, exploratory, using a scratch prototype that is not in the package).** CL has many trades that change nothing in the visible book. Most have no resting order attached; these are probably implied trades from spread markets, which has not been confirmed. Two behaviours were missing:
+
+1. **Closing records.** When an event contains a trade, ends on an `N` record, and leaves the top *ten* levels unchanged, Databento still publishes a record at the `N`. Its `action`, `side`, `price` and `size` come from the latest order or fill record that did not carry F_LAST, which can belong to an earlier event. The header fields come from the `N` record and the levels are the current ones. The test uses ten levels even for MBP-1, and T2 and T3 miss the same number of records, which suggests that MBP-1 is derived from a ten-level book. This accounts for all 13,651 missing records in T2.
+2. **Trades reset the reference state.** "Changed since" is measured from the last end of event *or the last trade record*, whichever is later. This affects the `side` of one record, at the session reopening.
+
+With both changes the prototype reproduces all 2,791,398 T2 reference records with 0 differences. It has not been run on T3 or on the ES and NQ days.
+
+**Status.** No rule in the package has changed. CL 2026-03-11 is now a development day. T1 was a genuine held-out pass for the rules at `542d58d`, but a changed rule set needs its own held-out test.
+
+## 2026-12-15: Registration — trade reference and closing records, on owned files
+
+**Rule changes (a new development iteration).**
+
+- **Trades reset the reference.** The state that later changes are compared with is the book at the last end of event or the last trade record, whichever is later. Before, it was only the last end of event.
+- **Held record.** The builder remembers the latest `A` / `C` / `M` / `R` / `F` event that was not marked `is_last`, across events. An `N` that ends an event takes `action`, `price` and `size` from it. Before, fills were not counted.
+- **Closing records.** An `N` that ends an event containing a trade publishes even though nothing changed, if the top ten levels are the same as at the event's last trade. `action`, `side`, `price` and `size` come from the held record, and `depth` is 0. The test uses ten levels at every output depth.
+
+**Evidence so far, all from development data.** The T2 prototype matches with 0 differences. In the T3 reference file, 13,651 non-trade records leave all ten levels unchanged; each directly follows a trade record and has depth 0. The H10 reference (ES 2026-02-06) has none.
+
+**Tests.** All files are owned, so the cost is $0. Each needs equal record counts and 0 differing records:
+
+| # | Data | Purpose |
+|---|---|---|
+| G1 | CL MBP-1 2026-03-11 | Was T2 |
+| G2 | CL MBP-10 2026-03-11 | Was T3; never run with these rules |
+| G3 | ES MBP-1 2025-12-01, old vintage | Regression |
+| G4 | ES MBP-1 2026-02-06, fresh MBO | Regression |
+| G5 | NQ MBP-1 2026-01-09, fresh MBO | Regression |
+| G6 | NQ MBP-1 2026-10-14 | Regression; was T1 |
+| G7 | ES MBP-10 2026-02-06, fresh MBO | Regression |
+
+**Scope.** These are all development days for this rule set. If all seven pass, the code is frozen and new held-out days are registered with their cost before any purchase.
+
+## 2026-12-15: Results — trade reference and closing records, on owned files (G1-G7)
+
+Run once each, on commit `9c91abb`. Cost: $0.
+
+| Test | Generated | Reference | Differing | Result |
+|---|---:|---:|---:|---|
+| G1 CL MBP-1 2026-03-11 | 2,791,398 | 2,791,398 | 0 | **PASS** |
+| G2 CL MBP-10 2026-03-11 | 3,983,710 | 3,983,710 | 0 | **PASS** |
+| G3 ES MBP-1 2025-12-01, old vintage | 9,336,159 | 9,336,159 | 0 | **PASS** |
+| G4 ES MBP-1 2026-02-06, fresh MBO | 10,307,626 | 10,307,626 | 0 | **PASS** |
+| G5 NQ MBP-1 2026-01-09, fresh MBO | 9,417,340 | 9,417,340 | 0 | **PASS** |
+| G6 NQ MBP-1 2026-10-14 | 15,651,499 | 15,651,499 | 0 | **PASS** |
+| G7 ES MBP-10 2026-02-06, fresh MBO | 13,310,146 | 13,310,146 | 0 | **PASS** |
+
+**What this supports.** One rule set reproduces every same-vintage file pair on hand: three products, five days, at depth 1 and depth 10. These are development days, so this is not held-out evidence. MBP-10 and CL still have no held-out pass. The code is frozen at `9c91abb` for the next held-out tests.
+
+## 2026-12-15: Registration — held-out MBP-1 and MBP-10 on three products (U1-U6)
+
+**Frozen code.** `9c91abb`. None of these files has been downloaded or inspected; only prices, record counts and the day's availability have been queried. No rule was developed on ZN or SR3 data.
+
+All files are GLBX.MDP3 for 2026-11-12 (last modified 2026-11-14, after the August 2026 reprocessing). All files for a product are downloaded together so their versions match.
+
+| # | Generated from | Reference | Why this product |
+|---|---|---|---|
+| U1 | CL.v.0 MBO | CL.v.0 MBP-1 | The product that failed T2, on an unseen day |
+| U2 | CL.v.0 MBO | CL.v.0 MBP-10 | The same, at depth 10; failed T3 |
+| U3 | ZN.v.0 MBO | ZN.v.0 MBP-1 | Product not used before; deep queues |
+| U4 | ZN.v.0 MBO | ZN.v.0 MBP-10 | The same, at depth 10 |
+| U5 | SR3.v.0 MBO | SR3.v.0 MBP-1 | Product not used before; heavy spread trading |
+| U6 | SR3.v.0 MBO | SR3.v.0 MBP-10 | The same, at depth 10 |
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once, and its first result is the result.
+
+**Reading the result.**
+- All six pass: the rules hold at depths 1 and 10 on one unseen day of three products, two of them never used before.
+- Any failure is logged as FAIL and diagnosed. A rule change would need another unused day for the affected depth and product.
+- No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
+
+**Spending.** Nine files, quoted at $3.66 and capped at $3.80 in total: CL $0.42 / $0.31 / $0.52, ZN $0.66 / $0.54 / $0.91, SR3 $0.09 / $0.09 / $0.13 (MBO / MBP-1 / MBP-10). Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
+
+## 2026-12-15: Results — held-out tests (U1-U6)
+
+Run once each, on frozen code `9c91abb`. Spent: $3.66 of the $3.80 cap.
+
+| Test | Generated | Reference | Differing positions | Extra | Result |
+|---|---:|---:|---:|---:|---|
+| U1 CL MBP-1 | 2,316,485 | 2,316,247 | 2,264,519 | 238 | **FAIL** |
+| U2 CL MBP-10 | 3,033,375 | 3,033,137 | 2,966,285 | 238 | **FAIL** |
+| U3 ZN MBP-1 | 4,031,858 | 4,031,836 | 3,576,381 | 22 | **FAIL** |
+| U4 ZN MBP-10 | 5,282,673 | 5,282,651 | 4,622,393 | 22 | **FAIL** |
+| U5 SR3 MBP-1 | 633,822 | 633,822 | 46 | 0 | **FAIL** |
+| U6 SR3 MBP-10 | 733,544 | 733,544 | 46 | 0 | **FAIL** |
+
+An extra record shifts every later one, so for U1-U4 the number of extra records is the informative one.
+
+**What this supports.** The rule set at `9c91abb` does not generalize. Neither CL nor MBP-10 has a held-out pass. The only held-out pass so far is T1 (NQ MBP-1 2026-10-14), for the earlier rules at `542d58d`.
+
+**Where the differences are (exploratory; U1, U5 and U6 traced by matching records on their header fields).** Every difference is at an `N` end-of-event marker after a trade: the closing records added in the last iteration. On matched records only `action`, `side`, `price` and `size` differ; book levels, `depth` and header fields agree. U2, U3 and U4 have not been traced.
+
+**Files differ by convention.** In CL 2026-03-11 (modified August 2026) closing records carry the held record's own side. In the traced 2026-11-12 files their side is always `N`. The MBP-1 and MBP-10 files for 2026-11-12 also differ from each other: MBP-1 uses the held record once and then publishes a blank `N` record, while MBP-10 repeats it. The cause of the extra records in U1 is not known yet.
+
+**Status.** No rule in the package has changed. 2026-11-12 is now a development day for CL, ZN and SR3.
+
+## 2026-12-15: Record — exact files behind the MBP results
+
+Databento reprocesses history, so a result applies to files, not only to days. These are the files used by every MBP test above. All are GLBX.MDP3. From now on the validator prints each file's SHA-256 with its result.
+
+"Modified" is the date Databento reported for that day when the file was bought; it was not recorded for the earliest files. Download dates are UTC; those marked "file time" are taken from the file system.
+
+| Symbol | Day | Schema | Bytes | Modified | Downloaded | SHA-256 |
+|---|---|---|---:|---|---|---|
+| ES.n.0 | 2025-12-01 | mbo | 219,904,430 | not recorded | 2025-12-03 (file time) | `58770b39d0388ad75171f1d8d742bf88f513fba875c523f7111f83b0859b4216` |
+| ES.n.0 | 2025-12-01 | mbp-1 | 171,071,974 | not recorded | 2026-03-19 (file time) | `7b418282b3bb3060140874afeccc4d87c5dc589ed309fdde0169ba06d5d33a05` |
+| ES.n.0 | 2025-12-01 | mbp-10 | 280,031,132 | not recorded | 2026-12-15 (file time) | `dab6ffc7c3daa9f68423e345a2dcf6af806098bf2f741c3b79d711380f2a162d` |
+| NQ.n.0 | 2026-01-09 | mbo | 320,633,010 | not recorded | 2026-07-07 (file time) | `d96d5b6c67498447bc37eae0cb6738375bb390ef169ea33278a14a93e2770128` |
+| NQ.n.0 | 2026-01-09 | mbo (second copy) | 323,555,902 | 2026-08-27 | 2026-12-15 | `466e8cb974e776b3d76ef61fe36295a3f4b695f49fe74fd4e9026ae54d461e78` |
+| NQ.n.0 | 2026-01-09 | mbp-1 | 201,640,235 | not recorded | 2026-12-15 (file time) | `63d04bbbcd2fb779d0a84abcca503573854f93464d545a2359a41e63d15017e0` |
+| ES.n.0 | 2026-02-06 | mbo | 295,339,844 | not recorded | 2026-07-04 (file time) | `0c3aa1b53715367cb04fef7c1a106ef2a4cecbbb439e42a4184459afbad76935` |
+| ES.n.0 | 2026-02-06 | mbo (second copy) | 295,360,851 | 2026-08-27 | 2026-12-15 | `b156d8fa17ae127c0928ba30a768d71043bd6a039b390f100b94e532ad5a0a57` |
+| ES.n.0 | 2026-02-06 | mbp-1 | 210,157,390 | not recorded | 2026-12-15 (file time) | `6549914f55e0ba0557ca43e8c1ffe4839f0f7bbdb0c57e7f7f60c80a23b62154` |
+| ES.n.0 | 2026-02-06 | mbp-10 | 341,485,545 | not recorded | 2026-12-15 (file time) | `45ddf533618bff793efa845896779262dc6232edc835c8ba98b152c7ceac808f` |
+| CL.v.0 | 2026-03-11 | mbo | 137,919,723 | 2026-08-27 | 2026-12-15 | `6740ed24bc11e0467144e4f93d1d7d9969b529631390059a2a43153527998006` |
+| CL.v.0 | 2026-03-11 | mbp-1 | 63,827,743 | 2026-08-27 | 2026-12-15 | `be4b2f2d286d8a1a77b5aea16bd14e465455a33a2a9b4fababe69d95f8c09336` |
+| CL.v.0 | 2026-03-11 | mbp-10 | 120,347,176 | 2026-08-27 | 2026-12-15 | `e468ea2d1567e65debe126ad4dcbb055cfef8f4f67d0f3055428f238a4bd9cec` |
+| NQ.n.0 | 2026-10-14 | mbo | 602,391,872 | 2026-10-15 | 2026-12-15 | `245f141bfffae402d2f293b25dd92bebccb710714afe5dcb3c4a3c1f3d909f8b` |
+| NQ.n.0 | 2026-10-14 | mbp-1 | 347,032,635 | 2026-10-15 | 2026-12-15 | `1df1dfe61f87f774097d677f580121395692d773dc05e0a8b1641709c28f4c50` |
+| CL.v.0 | 2026-11-12 | mbo | 85,862,149 | 2026-11-14 | 2026-12-16 | `ce036c47ad90b4305871bb5c1ba735b17fecaf81e20ae859377773429107e98e` |
+| CL.v.0 | 2026-11-12 | mbp-1 | 51,633,769 | 2026-11-14 | 2026-12-16 | `240ff65330f6eef1e1e7c619017913ad5648bc2099d586fa8f438e1532b800f6` |
+| CL.v.0 | 2026-11-12 | mbp-10 | 82,779,616 | 2026-11-14 | 2026-12-16 | `9854351d5825696287dc3c2b5328ab17964ff9f868788026e396f7e6a715db2b` |
+| SR3.v.0 | 2026-11-12 | mbo | 19,619,626 | 2026-11-14 | 2026-12-16 | `9d7555e486435f40ad15e6619d9b4868d729d2dfc56d324622b946f5e2bfd070` |
+| SR3.v.0 | 2026-11-12 | mbp-1 | 14,757,423 | 2026-11-14 | 2026-12-16 | `9c24e0da239f02589115901d2713106c1f3c5dbef055771eada1976dbd1e1b19` |
+| SR3.v.0 | 2026-11-12 | mbp-10 | 19,268,387 | 2026-11-14 | 2026-12-16 | `6766e7174dc7da8815291735c105d7f5bbdbbb357a5a8e4a9b0a44580d89195b` |
+| ZN.v.0 | 2026-11-12 | mbo | 114,311,660 | 2026-11-14 | 2026-12-16 | `344acafb9d1ea42b126871aba383edf2b96d2659905f4d2f4612ed181bc6ac27` |
+| ZN.v.0 | 2026-11-12 | mbp-1 | 80,833,789 | 2026-11-14 | 2026-12-16 | `bccbdc8a1b2eda708b1a6bb5e958b5a66674be2406adbc040168b9a03617bc49` |
+| ZN.v.0 | 2026-11-12 | mbp-10 | 120,381,811 | 2026-11-14 | 2026-12-16 | `4d1588639f0848194d7763f64e5838f42b062e1a920eda622c5d23d2a3b19769` |
+
+Where an MBO file has a second copy, H1, H2 and H10 used the first copy, and V1, V2, E2, E3, F10, G4, G5 and G7 used the second.
+
+## 2026-12-16: Diagnosis — when closing records appear (exploratory), and inquiry to Databento
+
+This explains the extra records in U1-U4, whose cause was listed as unknown for U1 on 2026-12-15. No rule in the package has changed.
+
+**Method.** Raw Databento records only, with no book built. A closing record is a non-trade MBP record whose levels are identical to those of the record before it. An MBO event is "trade-only" if it has a `T` record and no `A`, `C`, `M` or `R` record. Closing records are matched to MBO events that contain a trade and end on an `N` record, by `(ts_event, sequence)`.
+
+| Files | Trade-only events ending on `N` | Closing records | In trade-only events | In events with order records |
+|---|---:|---:|---:|---:|
+| CL 2026-03-11 | 13,409 | 13,651 | 13,409 | 242 |
+| CL 2026-11-12 | 2,477 | 2,477 | 2,477 | 0 |
+| ZN 2026-11-12 | 235 | 235 | 235 | 0 |
+| SR3 2026-11-12 | 46 | 46 | 46 | 0 |
+| ES 2026-02-06, NQ 2026-01-09, NQ 2026-10-14 | 0 | 0 | 0 | 0 |
+
+On the CL, ZN and SR3 days, MBP-1 and MBP-10 have closing records at the same events.
+
+**When they appear.**
+
+- **2026-11-12:** exactly when a trade-only event ends on an `N` record.
+- **CL 2026-03-11:** in those events, and also in 242 events whose order records leave the top ten levels unchanged.
+
+The rule at `9c91abb` follows the March behaviour. On 2026-11-12, 238 CL events and 22 ZN events have order records with no net change and get no closing record. These are the 238 and 22 extra records in U1-U4.
+
+**What they contain.**
+
+| | CL 2026-03-11 | 2026-11-12 (CL, ZN, SR3) |
+|---|---|---|
+| `side` | `A`, `B` or `N` | Always `N` |
+| MBP-1 other fields | An earlier order or fill record's | Blank in 2,643 of 2,758; otherwise an earlier order record's |
+| MBP-10 other fields | An earlier order or fill record's | Never blank; an earlier order record's |
+
+When MBP-1 is blank and when it is not has not been fully worked out: the best scratch rule still gets some November CL records wrong.
+
+**Effect on earlier results.** The ES and NQ days contain no trade-only events ending on `N`, so their passes, including the held-out pass T1, never tested closing records.
+
+**Inquiry.** Sent to Databento on 2026-12-16 with five short raw-record examples. It asks whether these records are intentional, when they should appear, what they should contain, whether the logic changed between the two files, and how such changes can be detected. The closing-record rule stays as it is until there is an answer.
