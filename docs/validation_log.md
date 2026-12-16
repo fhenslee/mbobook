@@ -359,3 +359,27 @@ Run once each, on commit `9c91abb`. Cost: $0.
 | G7 ES MBP-10 2026-02-06, fresh MBO | 13,310,146 | 13,310,146 | 0 | **PASS** |
 
 **What this supports.** One rule set reproduces every same-vintage file pair on hand: three products, five days, at depth 1 and depth 10. These are development days, so this is not held-out evidence. MBP-10 and CL still have no held-out pass. The code is frozen at `9c91abb` for the next held-out tests.
+
+## 2026-12-15: Registration — held-out MBP-1 and MBP-10 on three products (U1-U6)
+
+**Frozen code.** `9c91abb`. None of these files has been downloaded or inspected; only prices, record counts and the day's availability have been queried. No rule was developed on ZN or SR3 data.
+
+All files are GLBX.MDP3 for 2026-11-12 (last modified 2026-11-14, after the August 2026 reprocessing). All files for a product are downloaded together so their versions match.
+
+| # | Generated from | Reference | Why this product |
+|---|---|---|---|
+| U1 | CL.v.0 MBO | CL.v.0 MBP-1 | The product that failed T2, on an unseen day |
+| U2 | CL.v.0 MBO | CL.v.0 MBP-10 | The same, at depth 10; failed T3 |
+| U3 | ZN.v.0 MBO | ZN.v.0 MBP-1 | Product not used before; deep queues |
+| U4 | ZN.v.0 MBO | ZN.v.0 MBP-10 | The same, at depth 10 |
+| U5 | SR3.v.0 MBO | SR3.v.0 MBP-1 | Product not used before; heavy spread trading |
+| U6 | SR3.v.0 MBO | SR3.v.0 MBP-10 | The same, at depth 10 |
+
+**Pass rule for each test.** Equal record counts and 0 differing records. Each runs once, and its first result is the result.
+
+**Reading the result.**
+- All six pass: the rules hold at depths 1 and 10 on one unseen day of three products, two of them never used before.
+- Any failure is logged as FAIL and diagnosed. A rule change would need another unused day for the affected depth and product.
+- No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
+
+**Spending.** Nine files, quoted at $3.66 and capped at $3.80 in total: CL $0.42 / $0.31 / $0.52, ZN $0.66 / $0.54 / $0.91, SR3 $0.09 / $0.09 / $0.13 (MBO / MBP-1 / MBP-10). Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
