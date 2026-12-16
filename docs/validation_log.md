@@ -383,3 +383,26 @@ All files are GLBX.MDP3 for 2026-11-12 (last modified 2026-11-14, after the Augu
 - No result here says anything about venues other than GLBX.MDP3 or about datasets with several publishers.
 
 **Spending.** Nine files, quoted at $3.66 and capped at $3.80 in total: CL $0.42 / $0.31 / $0.52, ZN $0.66 / $0.54 / $0.91, SR3 $0.09 / $0.09 / $0.13 (MBO / MBP-1 / MBP-10). Every file is re-quoted before the first download. Nothing is bought if any is more than $0.05 above its quote or the total exceeds the cap.
+
+## 2026-12-15: Results — held-out tests (U1-U6)
+
+Run once each, on frozen code `9c91abb`. Spent: $3.66 of the $3.80 cap.
+
+| Test | Generated | Reference | Differing positions | Extra | Result |
+|---|---:|---:|---:|---:|---|
+| U1 CL MBP-1 | 2,316,485 | 2,316,247 | 2,264,519 | 238 | **FAIL** |
+| U2 CL MBP-10 | 3,033,375 | 3,033,137 | 2,966,285 | 238 | **FAIL** |
+| U3 ZN MBP-1 | 4,031,858 | 4,031,836 | 3,576,381 | 22 | **FAIL** |
+| U4 ZN MBP-10 | 5,282,673 | 5,282,651 | 4,622,393 | 22 | **FAIL** |
+| U5 SR3 MBP-1 | 633,822 | 633,822 | 46 | 0 | **FAIL** |
+| U6 SR3 MBP-10 | 733,544 | 733,544 | 46 | 0 | **FAIL** |
+
+An extra record shifts every later one, so for U1-U4 the number of extra records is the informative one.
+
+**What this supports.** The rule set at `9c91abb` does not generalize. Neither CL nor MBP-10 has a held-out pass. The only held-out pass so far is T1 (NQ MBP-1 2026-10-14), for the earlier rules at `542d58d`.
+
+**Where the differences are (exploratory; U1, U5 and U6 traced by matching records on their header fields).** Every difference is at an `N` end-of-event marker after a trade: the closing records added in the last iteration. On matched records only `action`, `side`, `price` and `size` differ; book levels, `depth` and header fields agree. U2, U3 and U4 have not been traced.
+
+**Files differ by convention.** In CL 2026-03-11 (modified August 2026) closing records carry the held record's own side. In the traced 2026-11-12 files their side is always `N`. The MBP-1 and MBP-10 files for 2026-11-12 also differ from each other: MBP-1 uses the held record once and then publishes a blank `N` record, while MBP-10 repeats it. The cause of the extra records in U1 is not known yet.
+
+**Status.** No rule in the package has changed. 2026-11-12 is now a development day for CL, ZN and SR3.
