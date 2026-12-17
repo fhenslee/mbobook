@@ -17,7 +17,7 @@ from mbobook.book import (
 from mbobook.event import PRICE_SCALE, Action, MboEvent, Side
 from mbobook.mbp import MbpBuilder, MbpUpdate
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = [
     "PRICE_SCALE",

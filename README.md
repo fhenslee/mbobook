@@ -60,7 +60,7 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
 
 `MbpBuilder` publishes an MBP-N update whenever Databento's MBP-N would. Its
 rules, and where each comes from, are documented in
-[`mbobook/mbp.py`](python/mbobook/mbp.py).
+[`mbobook/mbp.py`](https://github.com/fhenslee/mbobook/blob/main/python/mbobook/mbp.py).
 
 ```python
 from mbobook import MbpBuilder
@@ -133,7 +133,7 @@ which the Python version started from (see [Credits](#credits)):
 
 ## Validation
 
-Every check is recorded in [docs/validation_log.md](docs/validation_log.md), an
+Every check is recorded in [docs/validation_log.md](https://github.com/fhenslee/mbobook/blob/main/docs/validation_log.md), an
 append-only log in which each pass rule was committed before the run it judges,
 failures included.
 
@@ -212,7 +212,7 @@ This project is not affiliated with or endorsed by Databento.
 
 ## License
 
-MIT; see [LICENSE](LICENSE). This covers the original work in this repository.
+MIT; see [LICENSE](https://github.com/fhenslee/mbobook/blob/main/LICENSE). This covers the original work in this repository.
 Parts of `mbobook/book.py` come from Databento's published example (see
 [Credits](#credits)), and this license grants no rights to those parts beyond
 what Databento allows.

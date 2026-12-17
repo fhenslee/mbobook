@@ -32,11 +32,11 @@ dependencies = [
 
 [[package]]
 name = "mbobook-core"
-version = "0.1.0-dev.0"
+version = "0.1.0"
 
 [[package]]
 name = "mbobook-py"
-version = "0.1.0-dev.0"
+version = "0.1.0"
 dependencies = [
  "mbobook-core",
  "numpy",
