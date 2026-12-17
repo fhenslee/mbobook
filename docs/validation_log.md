@@ -558,3 +558,19 @@ At the end of every batch, every resting order must be equal: side, price, order
 | R2 | ES 2025-12-01, XNAS.ITCH CAR 2026-04-22, CL and ZN 2026-11-12 | 100,000 messages |
 
 **Pass rule.** 0 differences. In R1, both engines must also reject the same events at the same row. In R2, neither may reject anything. Each runs once, on the commit that adds this entry.
+
+## 2026-12-16: Results — Rust book against the Python book (R1, R2)
+
+Run once each, on commit `f647630`. Cost: $0.
+
+| Check | Data | Events | Records compared | Differences | Result |
+|---|---|---:|---:|---:|---|
+| R1 | 10,000 random streams | 4,000,000 | 713,438 | 0 | **PASS** |
+| R2 | ES 2025-12-01 | 14,358,739 | 12,130,755 | 0 | **PASS** |
+| R2 | CL 2026-11-12 | 4,485,882 | 3,160,642 | 0 | **PASS** |
+| R2 | ZN 2026-11-12 | 7,035,925 | 5,310,914 | 0 | **PASS** |
+| R2 | XNAS.ITCH CAR 2026-04-22 | 740,617 | 534,506 | 0 | **PASS** |
+
+In R1, both engines rejected the same 49,277 events at the same rows. In R2, neither rejected anything. Every resting order also matched at the end of every batch.
+
+**What this supports.** The Rust book behaves as the Python book does on these streams. Each real file has one instrument and one publisher and no top-of-book updates, so those cases are covered only by the random streams and the exhaustive search. MBP generation is not in Rust yet.

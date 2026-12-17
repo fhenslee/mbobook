@@ -1,6 +1,6 @@
 # Phase 3 brief: Rust core
 
-**Status: approved design, 2026-12-16.** The Rust book is written and tested on synthetic events. Python cannot use it yet, and it has not been run on real data. The pass rules below get registered in `validation_log.md` before any real-data run.
+**Status: approved design, 2026-12-16.** The Rust book works from Python and matches the Python book on real data. MBP generation is still Python only. The pass rules below get registered in `validation_log.md` before any real-data run.
 
 ## Goal
 
@@ -78,7 +78,7 @@ One at a time, each committed with its tests:
 0. Fix the two gaps in Python, then rerun one MBP check to confirm nothing changed on real data.
 1. Workspace, `maturin` build and CI, with a trivial function callable from Python. **Done 2026-12-16.**
 2. `Book` and `Market` in Rust, with `cargo test` versions of the Python book tests. **Done 2026-12-16.** The exhaustive search also runs in Rust: both engines reach the same 7,300 distinct books with two orders, and the Rust book passes on all 91,016 with three.
-3. Batch binding, the adapter's column mapping, and the book equivalence run.
+3. Batch binding, the adapter's column mapping, and the book equivalence run. **Done 2026-12-16**; R1 (book only) and R2 pass.
 4. `MbpBuilder` in Rust, and the MBP equivalence run.
 5. Benchmarks, README and validation log.
 
