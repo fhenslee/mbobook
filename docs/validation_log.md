@@ -637,3 +637,11 @@ Run once, on commit `342e068`. Intel Core i7-8650U, Windows 11, Python 3.12.10. 
 | | MBP-10 | 41,174 ns (591.2s) | 1,551 ns (22.3s) | 27x |
 
 Times are per message. These are single-machine figures on a laptop processor; other machines will differ.
+
+## 2026-12-16: Registration — validator on the Rust engine (W1)
+
+**Change.** `python -m mbobook.databento.validate --engine rust` generates the records in Rust and compares them as arrays. The default is still the Python engine. No emission rule has changed.
+
+**Test.** Run it once on each of the 13 file pairs of G1-G7 and U1-U6, and compare with the output saved from those runs, which used the Python validator.
+
+**Pass rule.** For every pair the record counts, the number of differing records, the count for each field, and the first ten examples in full are equal to the saved output. The U tests must therefore fail in exactly the same way. Cost: $0.
