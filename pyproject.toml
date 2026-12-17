@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling>=1.25"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
 
 [project]
 name = "mbobook"
@@ -26,11 +26,14 @@ dev = [
     "ruff>=0.8",
     "black>=26.0",
     "isort>=5.13",
+    "maturin>=1.16,<2",
     "pre-commit>=4.0",
 ]
 
-[tool.hatch.build.targets.wheel]
-packages = ["python/mbobook"]
+[tool.maturin]
+manifest-path = "crates/mbobook-py/Cargo.toml"
+python-source = "python"
+module-name = "mbobook._rust"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -63,5 +66,5 @@ mypy_path = "python"
 packages = ["mbobook"]
 
 [[tool.mypy.overrides]]
-module = ["databento", "databento.*", "sortedcontainers"]
+module = ["sortedcontainers"]
 ignore_missing_imports = true

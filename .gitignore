@@ -9,8 +9,11 @@ dist/
 .pytest_cache/
 .ruff_cache/
 
-# Rust (Phase 3)
+# Rust
 target/
+*.pyd
+*.so
+*.pdb
 
 # Market data must never be committed (vendor license).
 *.dbn

@@ -1,6 +1,6 @@
 # Phase 3 brief: Rust core
 
-**Status: approved design, 2026-12-16.** Nothing is built. The pass rules below get registered in `validation_log.md` before any real-data run.
+**Status: approved design, 2026-12-16.** The build is in place; there is no Rust order book yet. The pass rules below get registered in `validation_log.md` before any real-data run.
 
 ## Goal
 
@@ -76,7 +76,7 @@ The exhaustive small-book search in `tests/test_book_search.py` must also pass a
 One at a time, each committed with its tests:
 
 0. Fix the two gaps in Python, then rerun one MBP check to confirm nothing changed on real data.
-1. Workspace, `maturin` build and CI, with a trivial function callable from Python.
+1. Workspace, `maturin` build and CI, with a trivial function callable from Python. **Done 2026-12-16.**
 2. `Book` and `Market` in Rust, with `cargo test` versions of the Python book tests.
 3. Batch binding, the adapter's column mapping, and the book equivalence run.
 4. `MbpBuilder` in Rust, and the MBP equivalence run.
