@@ -588,3 +588,25 @@ These are the remaining checks of `rust_core_brief.md`. The reference is the Pyt
 | R4 | NQ 2026-10-14 at MBP-1 | The same |
 
 **Pass rule.** 0 differences and equal record counts. Each runs once, on the commit that adds this entry.
+
+## 2026-12-16: Results — Rust MBP generation against Python (R1 repeated, R3, R4)
+
+Run once each, on commit `3bd55ed`. Cost: $0.
+
+| Check | Data | Records compared | Differences | Result |
+|---|---|---:|---:|---|
+| R1 | 10,000 random streams, books | 750,332 | 0 | **PASS** |
+| R1 | The same streams, MBP at depths 1, 3 and 10 | 2,027,723 | 0 | **PASS** |
+| R3 | CL 2026-03-11 MBP-1 | 2,791,398 | 0 | **PASS** |
+| R3 | CL 2026-03-11 MBP-10 | 3,983,710 | 0 | **PASS** |
+| R3 | CL 2026-11-12 MBP-1 | 2,316,485 | 0 | **PASS** |
+| R3 | CL 2026-11-12 MBP-10 | 3,033,375 | 0 | **PASS** |
+| R3 | ZN 2026-11-12 MBP-1 | 4,031,858 | 0 | **PASS** |
+| R3 | ZN 2026-11-12 MBP-10 | 5,282,673 | 0 | **PASS** |
+| R3 | SR3 2026-11-12 MBP-1 | 633,822 | 0 | **PASS** |
+| R3 | SR3 2026-11-12 MBP-10 | 733,544 | 0 | **PASS** |
+| R4 | NQ 2026-10-14 MBP-1 | 15,651,499 | 0 | **PASS** |
+
+In R1, both engines rejected the same 41,458 events at the same rows. The 2026-11-12 record counts equal those of U1-U6, so Rust also reproduces the output that fails against Databento.
+
+**What this supports.** Rust generates the same 38,458,364 records as Python on these files, to the byte. It says nothing new about whether those records match Databento's.
