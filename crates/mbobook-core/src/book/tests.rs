@@ -294,7 +294,7 @@ fn each_kind_of_bad_event_has_its_own_error() {
         let expected = contents(&book);
         assert_eq!(book.apply(&bad), Err(error), "{bad:?}");
         assert_eq!(contents(&book), expected, "{bad:?} changed the book");
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
     }
 }
 
