@@ -658,3 +658,51 @@ Run once, on commit `e146250`. Cost: $0. **PASS:** all 13 reports equal the save
 Comparing all 13 pairs took 146 seconds in total, with the slowest (G7, ES MBP-10) at 34 seconds. The saved runs took between 48 and 4,141 seconds each. They ran up to four at a time, so the two sets of times are not a fair benchmark; B1 is.
 
 This reruns known results with a faster tool. It adds no evidence about the emission rules.
+
+## 2026-12-17: Databento's answer on closing records
+
+Databento calls these **channel flush** records. In summary:
+
+- They are intentional. One is published at the end of an event when nothing else in the event carried `F_LAST`.
+- Their `action` should be `N`. Repeating the action, price and size of an earlier order is a bug, at both depths.
+- An event whose order changes leave the book unchanged should get one too. Their absence on 2026-11-12 is another bug, which is being worked on.
+- The MBP-1 bug is tracked in [public issue 164](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data), which says that live data is not affected. A comment there dated 8 September says a fix is deployed for data from 2026-09-05, and that earlier data will be regenerated later.
+
+**What this means here.** The closing-record rule at `9c91abb` reproduced a vendor bug. The fix is also partial: our 2026-11-12 files are dated after it, yet no MBP-10 flush record and not every MBP-1 flush record is right.
+
+| Files | Flush records | Right in MBP-1 | Right in MBP-10 | Missing from both |
+|---|---:|---:|---:|---:|
+| CL 2026-03-11 | 13,651 | 0 | 0 | 0 |
+| CL 2026-11-12 | 2,477 | 2,365 | 0 | 238 |
+| ZN 2026-11-12 | 235 | 233 | 0 | 22 |
+| SR3 2026-11-12 | 46 | 45 | 0 | 0 |
+
+"Right" means action and side `N`, no price, size 0 and depth 0.
+
+## 2026-12-17: Registration — intended flush rule, and flush records set aside (X1, X2)
+
+**Rule change, in both engines.** The generator now follows what Databento says it intends, not what today's files contain. An end-of-event marker that closes an event containing a trade, and that leaves the output levels unchanged, publishes a record with the marker's own fields: action and side `N`, no price, size 0, depth 0. This replaces the closing-record rule, including its ten-level test. Fills are no longer held for later use.
+
+**Our reading, not confirmed.** When only levels below the output depth changed, today's files have no flush record. That is 92 events in MBP-1 over the four days above. Databento's description implies there should be one, so one is generated.
+
+**Validator change.** The strict comparison of all records stays and still decides the exit code. A second comparison sets flush records aside in both streams. In either stream, a flush record is one that is not a trade, is not part of a snapshot, and has the same levels as the previous record for that instrument and publisher. Every other record must still match in every field. Flush records are counted: generated, in the reference, in both (same instrument, publisher, timestamps and sequence), and identical in every field.
+
+**X1: the 13 file pairs of G1-G7 and U1-U6.** Pass rule: with flush records set aside, equal counts and 0 differing records on every pair. U2, U3 and U4 were never traced, so this is a real test of the claim that only flush records are wrong there. Expected flush counts, derived from the raw files before the code was written:
+
+| Pair | Generated | Reference | In both | Identical |
+|---|---:|---:|---:|---:|
+| G1 CL MBP-1 March | 13,729 | 13,651 | 13,651 | 0 |
+| G2 CL MBP-10 March | 13,651 | 13,651 | 13,651 | 0 |
+| U1 CL MBP-1 November | 2,727 | 2,477 | 2,477 | 2,365 |
+| U2 CL MBP-10 November | 2,715 | 2,477 | 2,477 | 0 |
+| U3 ZN MBP-1 November | 259 | 235 | 235 | 233 |
+| U4 ZN MBP-10 November | 257 | 235 | 235 | 0 |
+| U5 SR3 MBP-1 November | 46 | 46 | 46 | 45 |
+| U6 SR3 MBP-10 November | 46 | 46 | 46 | 0 |
+| G3-G7 | 0 | 0 | 0 | 0 |
+
+A count that differs from this table is reported as a wrong prediction, separately from the pass rule. The strict comparison should pass on G3-G7 and fail on the rest.
+
+**X2: engine equivalence.** R1, R3 and R4 are repeated with the same data and pass rule, because both engines changed.
+
+**Scope.** All of these are development files. Cost: $0.
