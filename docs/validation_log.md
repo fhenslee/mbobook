@@ -721,3 +721,29 @@ Read from public pages: the first page of each status on the [issue tracker](htt
 | #113, open: on some US equities feeds, all of the `T`, `F` and `C` records of one execution carry `F_LAST` | The book is marked consistent before the cancel is applied. The XNAS file used here may be affected. The checks on it compare two engines with each other, so their results stand. |
 | #179, closed: gap on 2026-10-05, affecting the rest of that week | Avoid for tests. 2026-10-14 is the following week. |
 | #168, closed: degraded data on 2026-07-30 | Avoid for tests. |
+
+## 2026-12-17: Result — intended flush rule, and flush records set aside (X1)
+
+Run once, on commit `d1959fe`, with the Rust engine. Cost: $0. **PASS on all 13 pairs.**
+
+| Pair | Records without flush records | Differing | All records |
+|---|---:|---:|---|
+| G1 CL MBP-1 2026-03-11 | 2,777,747 | 0 | Fail |
+| G2 CL MBP-10 2026-03-11 | 3,970,059 | 0 | Fail |
+| G3 ES MBP-1 2025-12-01 | 9,336,159 | 0 | Pass |
+| G4 ES MBP-1 2026-02-06 | 10,307,626 | 0 | Pass |
+| G5 NQ MBP-1 2026-01-09 | 9,417,340 | 0 | Pass |
+| G6 NQ MBP-1 2026-10-14 | 15,651,499 | 0 | Pass |
+| G7 ES MBP-10 2026-02-06 | 13,310,146 | 0 | Pass |
+| U1 CL MBP-1 2026-11-12 | 2,313,770 | 0 | Fail |
+| U2 CL MBP-10 2026-11-12 | 3,030,660 | 0 | Fail |
+| U3 ZN MBP-1 2026-11-12 | 4,031,601 | 0 | Fail |
+| U4 ZN MBP-10 2026-11-12 | 5,282,416 | 0 | Fail |
+| U5 SR3 MBP-1 2026-11-12 | 633,776 | 0 | Fail |
+| U6 SR3 MBP-10 2026-11-12 | 733,498 | 0 | Fail |
+
+All 52 flush counts equal the predictions in the registration.
+
+**What this supports.** On these files, flush records are the only ones that differ from Databento's: 80,796,297 other records match in every field. That includes U2, U3 and U4, which had never been traced. The six failures of U1-U6 are therefore fully explained by flush records, which Databento has confirmed it fills in wrongly.
+
+**What it does not.** These are development files. "Without flush records" was defined after seeing them, so the claim needs its own held-out day. No result here covers venues other than GLBX.MDP3, files with several instruments, or Sunday sessions.
