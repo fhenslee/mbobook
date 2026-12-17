@@ -93,7 +93,7 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
 | 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
-| 3 | Rust core via PyO3, exact equivalence to the Python engine | planned |
+| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the build is in place, no Rust order book yet |
 | 4 | Descriptive microstructure analytics | planned |
 
 ## Install (development)
@@ -101,10 +101,21 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 ```bash
 python -m venv .venv
 .venv/Scripts/activate        # Windows; use `source .venv/bin/activate` elsewhere
-pip install -e ".[dev]"       # core + Databento adapter + tooling
+pip install "maturin>=1.16,<2"
+maturin develop --release --extras dev   # builds the Rust extension in place
 pre-commit install
 pytest
 ```
+
+Building from source needs a [Rust toolchain](https://rustup.rs) (1.85 or
+later). Run `maturin develop` again after changing Rust code.
+
+Use `maturin develop` rather than `pip install -e .`. `databento` depends on
+`pip-system-certs`, which can print a message during pip's build step that
+makes the build fail.
+
+`pytest` skips the largest exhaustive search; `pytest -m "not data"` runs
+everything CI does, in about 90 seconds.
 
 The core depends only on `sortedcontainers`; install `mbobook[databento]` for
 the adapter.

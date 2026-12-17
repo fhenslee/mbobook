@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, BinaryIO
@@ -27,7 +27,7 @@ from mbobook.databento import to_event
 from mbobook.mbp import MbpBuilder, MbpUpdate
 
 _UNDEF_PRICE: int = int(db.UNDEF_PRICE)
-_SCHEMAS = {1: dbn.Schema.MBP_1, 10: dbn.Schema.MBP_10}
+_SCHEMAS = {1: dbn.Schema("mbp-1"), 10: dbn.Schema("mbp-10")}
 
 
 def _pair(level: LevelPair) -> Any:
@@ -79,7 +79,7 @@ def iter_mbp(mbo_records: Iterable[Any], depth: int = 1) -> Iterator[Any]:
             yield to_mbp_msg(msg, update)
 
 
-def _mappings(mappings: dict[str, list[dict[str, Any]]]) -> list[Any]:
+def _mappings(mappings: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[Any]:
     """Re-shape decoded symbol mappings into what ``Metadata`` encodes."""
     return [
         SimpleNamespace(

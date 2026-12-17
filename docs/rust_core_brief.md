@@ -1,6 +1,6 @@
 # Phase 3 brief: Rust core
 
-**Status: approved design, 2026-12-16.** Nothing is built. The pass rules below get registered in `validation_log.md` before any real-data run.
+**Status: approved design, 2026-12-16.** The build is in place; there is no Rust order book yet. The pass rules below get registered in `validation_log.md` before any real-data run.
 
 ## Goal
 
@@ -47,7 +47,7 @@ DBN file ─► numpy chunk ─► adapter maps columns ─► Rust: book + MBP 
 - Orders live in one slab, with a `HashMap` from order ID to slot.
 - Each level is a linked list through the slab. Databento's example scans a `VecDeque` to find an order. The Python engine already avoids that scan, and the port should not bring it back.
 
-**Packaging.** `maturin` replaces `hatchling`, building one `abi3` wheel per platform for Python 3.12 and later. CI adds `cargo fmt`, `clippy` and `cargo test`. Building from source will need a Rust toolchain.
+**Packaging.** `maturin` replaces `hatchling`, building one `abi3` wheel per platform for Python 3.12 and later. CI adds `cargo fmt`, `clippy` and `cargo test`. Building from source will need a Rust toolchain. Wheels built on a personal machine contain local file paths, including the user name, so only wheels built in CI should ever be published.
 
 ## Behaviour to preserve
 
@@ -76,7 +76,7 @@ The exhaustive small-book search in `tests/test_book_search.py` must also pass a
 One at a time, each committed with its tests:
 
 0. Fix the two gaps in Python, then rerun one MBP check to confirm nothing changed on real data.
-1. Workspace, `maturin` build and CI, with a trivial function callable from Python.
+1. Workspace, `maturin` build and CI, with a trivial function callable from Python. **Done 2026-12-16.**
 2. `Book` and `Market` in Rust, with `cargo test` versions of the Python book tests.
 3. Batch binding, the adapter's column mapping, and the book equivalence run.
 4. `MbpBuilder` in Rust, and the MBP equivalence run.
