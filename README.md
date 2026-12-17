@@ -76,7 +76,8 @@ Run `python tools/benchmark.py session.mbo.dbn.zst` to measure your own.
 ## Semantics
 
 The book follows Databento's published
-[limit order book example](https://databento.com/docs/examples/order-book/limit-order-book):
+[limit order book example](https://databento.com/docs/examples/order-book/limit-order-book),
+which the Python version started from (see [Credits](#credits)):
 
 - Books are keyed by `(instrument_id, publisher_id)`; each side is a
   price-sorted map of levels, and each level keeps orders in priority order.
@@ -162,6 +163,15 @@ the adapter.
 
 This repository contains **no market data**. Replaying real sessions requires
 your own Databento account and data.
+
+## Credits
+
+The Python order book (`mbobook/book.py`) started from Databento's
+[limit order book example](https://databento.com/docs/examples/order-book/limit-order-book).
+It keeps the example's overall structure, many of its names and some of its
+code. The Rust book was written separately, with the same overall design.
+
+This project is not affiliated with or endorsed by Databento.
 
 ## License
 

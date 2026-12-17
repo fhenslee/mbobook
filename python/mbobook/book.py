@@ -1,9 +1,14 @@
 """
 Pure-Python L3 limit order book reconstructed from market-by-order events.
 
-The book consumes :class:`~mbobook.event.MboEvent` records and follows the
-semantics of Databento's published limit-order-book example:
+This module started from Databento's published limit-order-book example, and
+keeps its overall structure, many of its names and some of its code:
 https://databento.com/docs/examples/order-book/limit-order-book
+
+The main changes since are a vendor-neutral event type, running level totals,
+constant-time cancels and modifies, and rejecting events that do not fit the
+book without changing it. The book consumes
+:class:`~mbobook.event.MboEvent` records and follows the example's semantics.
 
 Key design decisions
 --------------------
