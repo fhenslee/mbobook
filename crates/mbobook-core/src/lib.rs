@@ -17,6 +17,8 @@
 //!     instrument_id: 7,
 //!     publisher_id: 1,
 //!     is_tob: false,
+//!     is_last: true,
+//!     is_snapshot: false,
 //! })?;
 //! let (bid, ask) = market.aggregated_bbo(7);
 //! assert_eq!(bid.map(|level| (level.price, level.size)), Some((100, 5)));
@@ -27,7 +29,9 @@
 mod book;
 mod event;
 mod market;
+mod mbp;
 
 pub use book::{Book, BookError, LevelPair, Order, PriceLevel};
 pub use event::{Action, Event, PRICE_SCALE, Side};
 pub use market::Market;
+pub use mbp::{MbpBuilder, MbpUpdate};

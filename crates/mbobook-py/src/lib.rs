@@ -4,7 +4,10 @@
 //! once per event would spend most of its time crossing the language boundary.
 //! `python/mbobook/rust.py` is the public face of this module.
 
-use mbobook_core::{Action, Event, LevelPair, Market as CoreMarket, PriceLevel, Side};
+use mbobook_core::{
+    Action, BookError, Event, LevelPair, Market as CoreMarket, MbpBuilder as CoreBuilder,
+    PriceLevel, Side,
+};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -22,6 +25,7 @@ struct Batch<'py> {
     publisher_id: PyReadonlyArray1<'py, u32>,
     is_tob: PyReadonlyArray1<'py, bool>,
     is_last: PyReadonlyArray1<'py, bool>,
+    is_snapshot: PyReadonlyArray1<'py, bool>,
 }
 
 impl Batch<'_> {
@@ -37,6 +41,7 @@ impl Batch<'_> {
             publisher_id: self.publisher_id.as_slice()?,
             is_tob: self.is_tob.as_slice()?,
             is_last: self.is_last.as_slice()?,
+            is_snapshot: self.is_snapshot.as_slice()?,
         };
         let length = columns.len();
         let equal = [
@@ -49,6 +54,7 @@ impl Batch<'_> {
             columns.publisher_id.len(),
             columns.is_tob.len(),
             columns.is_last.len(),
+            columns.is_snapshot.len(),
         ]
         .iter()
         .all(|n| *n == length);
@@ -71,6 +77,7 @@ struct Columns<'a> {
     publisher_id: &'a [u32],
     is_tob: &'a [bool],
     is_last: &'a [bool],
+    is_snapshot: &'a [bool],
 }
 
 /// What went wrong, and at which row.
@@ -142,30 +149,41 @@ impl Columns<'_> {
             instrument_id: self.instrument_id[row],
             publisher_id: self.publisher_id[row],
             is_tob: self.is_tob[row],
+            is_last: self.is_last[row],
+            is_snapshot: self.is_snapshot[row],
         })
     }
 }
 
+/// Calls `apply` with every row, and stops at the first one that fails.
+fn for_each_event(
+    columns: &Columns<'_>,
+    mut apply: impl FnMut(usize, &Event) -> Result<(), BookError>,
+) -> Result<(), RowError> {
+    for row in 0..columns.len() {
+        let event = columns.event(row)?;
+        apply(row, &event).map_err(|error| RowError {
+            row,
+            message: error.to_string(),
+            malformed: false,
+        })?;
+    }
+    Ok(())
+}
+
 /// Applies every row, calling `on_last` after each row marked `is_last`.
-///
-/// Stops at the first bad row. Earlier rows stay applied.
 fn replay(
     market: &mut CoreMarket,
     columns: &Columns<'_>,
     mut on_last: impl FnMut(usize, &Event, &CoreMarket),
 ) -> Result<(), RowError> {
-    for row in 0..columns.len() {
-        let event = columns.event(row)?;
-        market.apply(&event).map_err(|error| RowError {
-            row,
-            message: error.to_string(),
-            malformed: false,
-        })?;
-        if columns.is_last[row] {
-            on_last(row, &event, market);
+    for_each_event(columns, |row, event| {
+        market.apply(event)?;
+        if event.is_last {
+            on_last(row, event, market);
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// One side of some recorded levels, as flat columns.
@@ -357,11 +375,110 @@ impl Market {
     }
 }
 
+fn action_code(action: Action) -> u8 {
+    match action {
+        Action::Add => b'A',
+        Action::Cancel => b'C',
+        Action::Modify => b'M',
+        Action::Clear => b'R',
+        Action::Trade => b'T',
+        Action::Fill => b'F',
+        Action::None => b'N',
+    }
+}
+
+fn side_code(side: Option<Side>) -> u8 {
+    match side {
+        Some(Side::Bid) => b'B',
+        Some(Side::Ask) => b'A',
+        None => b'N',
+    }
+}
+
+/// The columns of some updates that are not levels.
+#[derive(Default)]
+struct Updates {
+    action: Vec<u8>,
+    side: Vec<u8>,
+    price: Vec<i64>,
+    has_price: Vec<bool>,
+    size: Vec<u32>,
+    depth: Vec<u64>,
+}
+
+type PyUpdates<'py> = (
+    Bound<'py, PyArray1<u8>>,
+    Bound<'py, PyArray1<u8>>,
+    Bound<'py, PyArray1<i64>>,
+    Bound<'py, PyArray1<bool>>,
+    Bound<'py, PyArray1<u32>>,
+    Bound<'py, PyArray1<u64>>,
+);
+
+/// The Rust MBP builder. Use it through `mbobook.rust.MbpBuilder`.
+#[pyclass(module = "mbobook._rust")]
+struct MbpBuilder {
+    inner: CoreBuilder,
+    depth: usize,
+}
+
+#[pymethods]
+impl MbpBuilder {
+    #[new]
+    fn new(depth: usize) -> PyResult<Self> {
+        if depth == 0 {
+            return Err(PyValueError::new_err("depth must be >= 1, got 0"));
+        }
+        Ok(Self {
+            inner: CoreBuilder::new(depth),
+            depth,
+        })
+    }
+
+    /// Apply the batch and return the updates it publishes.
+    fn apply<'py>(
+        &mut self,
+        py: Python<'py>,
+        batch: Batch<'py>,
+    ) -> PyResult<(PyUpdates<'py>, PyRecorded<'py>)> {
+        let (columns, builder) = (batch.columns()?, &mut self.inner);
+        let (updates, recorded) = py
+            .detach(|| {
+                let (mut updates, mut recorded) = (Updates::default(), Recorded::default());
+                for_each_event(&columns, |row, event| {
+                    if let Some(update) = builder.apply(event)? {
+                        updates.action.push(action_code(update.action));
+                        updates.side.push(side_code(update.side));
+                        updates.price.push(update.price.unwrap_or(0));
+                        updates.has_price.push(update.price.is_some());
+                        updates.size.push(update.size);
+                        updates.depth.push(update.depth as u64);
+                        recorded.push(row, update.levels);
+                    }
+                    Ok(())
+                })?;
+                Ok((updates, recorded))
+            })
+            .map_err(|error: RowError| error.into_py(py))?;
+        Ok((
+            (
+                updates.action.into_pyarray(py),
+                updates.side.into_pyarray(py),
+                updates.price.into_pyarray(py),
+                updates.has_price.into_pyarray(py),
+                updates.size.into_pyarray(py),
+                updates.depth.into_pyarray(py),
+            ),
+            recorded.into_py(py, self.depth)?,
+        ))
+    }
+}
+
 /// Compiled part of mbobook. Use it through `mbobook.rust`.
 #[pymodule]
 mod _rust {
     #[pymodule_export]
-    use super::Market;
+    use super::{Market, MbpBuilder};
 
     /// The fixed-point price scale used by the Rust core.
     #[pymodule_export]

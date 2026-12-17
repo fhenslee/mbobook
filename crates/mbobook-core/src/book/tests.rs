@@ -20,6 +20,8 @@ fn ev(action: Action, side: Side, order_id: u64, price: i64, size: u32) -> Event
         instrument_id: 1,
         publisher_id: 1,
         is_tob: false,
+        is_last: true,
+        is_snapshot: false,
     }
 }
 

@@ -1,15 +1,19 @@
-"""Replay the same events through the Python and Rust books and compare them.
+"""Replay the same events through the Python and Rust engines and compare them.
 
 Used by the tests on synthetic streams, and from the command line on real data:
 
     python tests/engine_compare.py --random 10000
     python tests/engine_compare.py session.mbo.dbn.zst
+    python tests/engine_compare.py --mbp 10 session.mbo.dbn.zst
 
 At every ``is_last`` event both engines must agree on the top levels of the
 book the event belongs to, and on the best bid and ask across publishers. At
 the end of every batch they must hold the same orders in the same priority
-order. If an event is rejected, both must reject it at the same row and end up
+order. On random streams, the MBP builders must also publish the same updates. If
+an event is rejected, both must reject it at the same row and end up
 in the same state.
+
+With ``--mbp``, the generated Databento MBP records must be the same bytes.
 """
 
 from __future__ import annotations
@@ -24,14 +28,18 @@ from pathlib import Path
 from typing import Any, get_args
 
 from mbobook.batch import EventBatch
-from mbobook.book import Book, BookError
+from mbobook.book import Book, BookError, LevelPair
 from mbobook.book import Market as PythonMarket
 from mbobook.book import PriceLevel
 from mbobook.event import Action, MboEvent, Side
+from mbobook.mbp import MbpBuilder, MbpUpdate
 from mbobook.rust import Levels
 from mbobook.rust import Market as RustMarket
+from mbobook.rust import MbpBuilder as RustMbpBuilder
+from mbobook.rust import MbpUpdates
 
 DEPTH = 10
+MBP_DEPTHS = (1, 3, 10)
 
 
 class Mismatch(AssertionError):
@@ -77,15 +85,74 @@ def _orders(book: Book) -> list[tuple[Any, ...]]:
     ]
 
 
+def _updates(updates: MbpUpdates) -> list[tuple[int, MbpUpdate]]:
+    """Each Rust update as (row, the MbpUpdate Python would return).
+
+    Instrument and publisher are left as zero: the row identifies them.
+    """
+    columns = [column.tolist() for column in updates[:-1]]
+    return [
+        (
+            row,
+            MbpUpdate(
+                action=chr(action),  # type: ignore[arg-type]
+                side=chr(side),  # type: ignore[arg-type]
+                price=price if has_price else None,
+                size=size,
+                depth=depth,
+                levels=tuple(
+                    LevelPair(
+                        *((bid_px if has_bid else None), bid_sz, bid_ct),
+                        *((ask_px if has_ask else None), ask_sz, ask_ct),
+                    )
+                    for (
+                        has_bid,
+                        bid_px,
+                        bid_sz,
+                        bid_ct,
+                        has_ask,
+                        ask_px,
+                        ask_sz,
+                        ask_ct,
+                    ) in levels
+                ),
+                instrument_id=0,
+                publisher_id=0,
+            ),
+        )
+        for (action, side, price, has_price, size, depth), (row, levels) in zip(
+            zip(*columns, strict=True), _records(updates.levels), strict=True
+        )
+    ]
+
+
+class RustBuilderByEvent:
+    """The Rust MBP builder, used one event at a time like the Python one."""
+
+    def __init__(self, depth: int = 1) -> None:
+        self.builder = RustMbpBuilder(depth)
+
+    def apply(self, event: MboEvent) -> MbpUpdate | None:
+        updates = _updates(self.builder.apply(EventBatch.from_events([event])))
+        if not updates:
+            return None
+        [(_, update)] = updates
+        return update._replace(
+            instrument_id=event.instrument_id, publisher_id=event.publisher_id
+        )
+
+
 class Engines:
     """Both engines at the same point in a stream."""
 
-    def __init__(self) -> None:
+    def __init__(self, mbp_depths: Sequence[int] = ()) -> None:
         self.python = PythonMarket()
         # Two Rust markets, because one call records one kind of output.
         self.rust_levels = RustMarket()
         self.rust_bbo = RustMarket()
+        self.builders = [(MbpBuilder(d), RustMbpBuilder(d)) for d in mbp_depths]
         self.checked = 0
+        self.updates = 0
 
     def apply(self, events: Sequence[MboEvent], batch: EventBatch) -> int | None:
         """Apply and compare. Returns the row of a rejected event, if any."""
@@ -114,6 +181,8 @@ class Engines:
             _expect((len(levels), len(bbos)), (done, done), "number of records")
         self.checked += done
         self.compare_orders()
+        for python, rust in self.builders:
+            self.compare_mbp(python, rust, events, batch, rejected)
         return rejected
 
     @staticmethod
@@ -122,6 +191,30 @@ class Engines:
             return _records(method(*args)), None
         except BookError as exc:
             return None, exc.row  # type: ignore[attr-defined]
+
+    def compare_mbp(
+        self,
+        python: MbpBuilder,
+        rust: RustMbpBuilder,
+        events: Sequence[MboEvent],
+        batch: EventBatch,
+        rejected: int | None,
+    ) -> None:
+        what = f"MBP-{python.depth}"
+        expected = []
+        for row, event in enumerate(events[:rejected]):
+            update = python.apply(event)
+            if update is not None:
+                expected.append((row, update._replace(instrument_id=0, publisher_id=0)))
+        try:
+            got = _updates(rust.apply(batch))
+        except BookError as exc:
+            row = exc.row  # type: ignore[attr-defined]
+            _expect(row, rejected, f"rejected row ({what})")
+            return
+        _expect(None, rejected, f"rejected row ({what})")
+        _expect(got, expected, f"{what} updates")
+        self.updates += len(got)
 
     def compare_orders(self) -> None:
         for instrument_id, books in self.python.books.items():
@@ -140,7 +233,7 @@ def random_events(rng: random.Random, count: int) -> list[MboEvent]:
     replaced: set[tuple[int, int, int]] = set()  # by a top-of-book update
     events = []
     for _ in range(count):
-        action: Action = rng.choices(get_args(Action), (45, 22, 25, 0.3, 3, 2, 3))[0]
+        action: Action = rng.choices(get_args(Action), (40, 20, 20, 0.3, 8, 3, 9))[0]
         side: Side = rng.choice(("A", "B"))
         order_id = rng.choice((rng.randrange(40), 2**64 - 1 - rng.randrange(3)))
         instrument, publisher = rng.choice((7, 2**32 - 1)), rng.choice((1, 2, 3))
@@ -199,11 +292,15 @@ def random_events(rng: random.Random, count: int) -> list[MboEvent]:
     return events
 
 
-def compare_random(seed: int, count: int = 400) -> tuple[int, int]:
-    """One random stream in random batches: (records checked, events rejected)."""
+def compare_random(seed: int, count: int = 400) -> tuple[int, int, int]:
+    """One random stream in random batches.
+
+    Returns the number of records checked, MBP updates checked, and events
+    rejected.
+    """
     rng = random.Random(seed)
     events = random_events(rng, count)
-    engines = Engines()
+    engines = Engines(MBP_DEPTHS)
     at = rejected = 0
     while at < len(events):
         part = events[at : at + rng.choice((0, 1, 2, 7, 50, 400))]
@@ -213,7 +310,7 @@ def compare_random(seed: int, count: int = 400) -> tuple[int, int]:
         else:
             at += bad + 1  # carry on after the bad event
             rejected += 1
-    return engines.checked, rejected
+    return engines.checked, engines.updates, rejected
 
 
 def compare_file(path: Path, batch_size: int = 100_000) -> tuple[int, int]:
@@ -241,21 +338,57 @@ def compare_file(path: Path, batch_size: int = 100_000) -> tuple[int, int]:
     return messages, engines.checked
 
 
+def compare_mbp_file(path: Path, depth: int, batch_size: int = 100_000) -> int:
+    """Compare the MBP records both engines generate from a Databento MBO file.
+
+    The records must be the same bytes. Returns how many there were.
+    """
+    import databento as db
+
+    from mbobook.databento.batch import iter_mbp_records, mbp_dtype
+    from mbobook.databento.mbp import iter_mbp
+
+    size = mbp_dtype(depth).itemsize
+    python = iter_mbp(db.DBNStore.from_file(path), depth)
+    records = 0
+    for part in iter_mbp_records(db.DBNStore.from_file(path), depth, batch_size):
+        got = part.tobytes()
+        expected = b"".join(bytes(r) for r in islice(python, len(part)))
+        if got != expected:
+            at = next(
+                i
+                for i in range(len(part))
+                if got[i * size :][:size] != expected[i * size :][:size]
+            )
+            raise Mismatch(f"MBP-{depth} record {records + at}: {part[at]}")
+        records += len(part)
+    if next(python, None) is not None:
+        raise Mismatch(f"Rust stopped after {records} MBP-{depth} records")
+    return records
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compare the two book engines.")
     parser.add_argument("files", nargs="*", type=Path, help="Databento MBO files")
     parser.add_argument("--random", type=int, default=0, metavar="STREAMS")
+    parser.add_argument("--mbp", type=int, choices=(1, 10), metavar="DEPTH")
     args = parser.parse_args()
     start = time.perf_counter()
     if args.random:
         results = [compare_random(seed) for seed in range(args.random)]
-        checked, rejected = (sum(column) for column in zip(*results, strict=True))
+        checked, updates, rejected = (sum(c) for c in zip(*results, strict=True))
         print(
             f"PASS {args.random:,} random streams, {checked:,} records checked, "
-            f"{rejected:,} events rejected",
+            f"{updates:,} MBP updates checked, {rejected:,} events rejected",
             flush=True,
         )
-    for path in args.files:
+    for path in args.files if args.mbp else ():
+        records = compare_mbp_file(path, args.mbp)
+        print(
+            f"PASS {path.name} {records:,} MBP-{args.mbp} records identical",
+            flush=True,
+        )
+    for path in () if args.mbp else args.files:
         messages, checked = compare_file(path)
         print(
             f"PASS {path.name} {messages:,} messages, {checked:,} records checked",

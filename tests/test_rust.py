@@ -63,10 +63,9 @@ def test_random_streams_match_the_python_engine(seed: int) -> None:
 
 
 def test_random_streams_include_rejected_events() -> None:
-    checked, rejected = (
-        sum(x) for x in zip(*map(compare_random, range(20)), strict=True)
-    )
-    assert checked > 1000 and rejected > 50
+    results = map(compare_random, range(20))
+    checked, updates, rejected = (sum(x) for x in zip(*results, strict=True))
+    assert checked > 1000 and updates > 1000 and rejected > 50
 
 
 # ---- interface --------------------------------------------------------------

@@ -28,13 +28,20 @@ impl Market {
     /// Returns a [`BookError`] if the event does not fit that book, whose
     /// orders are then left unchanged.
     pub fn apply(&mut self, event: &Event) -> Result<(), BookError> {
+        self.apply_to(event).map(|_| ())
+    }
+
+    /// Like [`Market::apply`], and returns the book the event went to.
+    pub(crate) fn apply_to(&mut self, event: &Event) -> Result<&Book, BookError> {
         let books = self.books.entry(event.instrument_id).or_default();
         let found = books.iter().position(|(id, _)| *id == event.publisher_id);
         let at = found.unwrap_or_else(|| {
             books.push((event.publisher_id, Book::new()));
             books.len() - 1
         });
-        books[at].1.apply(event)
+        let book = &mut books[at].1;
+        book.apply(event)?;
+        Ok(book)
     }
 
     /// The book of one instrument on one publisher.
@@ -108,6 +115,8 @@ mod tests {
             instrument_id: INSTRUMENT,
             publisher_id,
             is_tob: false,
+            is_last: true,
+            is_snapshot: false,
         }
     }
 

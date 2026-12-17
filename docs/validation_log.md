@@ -574,3 +574,17 @@ Run once each, on commit `f647630`. Cost: $0.
 In R1, both engines rejected the same 49,277 events at the same rows. In R2, neither rejected anything. Every resting order also matched at the end of every batch.
 
 **What this supports.** The Rust book behaves as the Python book does on these streams. Each real file has one instrument and one publisher and no top-of-book updates, so those cases are covered only by the random streams and the exhaustive search. MBP generation is not in Rust yet.
+
+## 2026-12-16: Registration — Rust MBP generation against Python (R1 repeated, R3, R4)
+
+These are the remaining checks of `rust_core_brief.md`. The reference is the Python `MbpBuilder`, not Databento. The Rust builder ports the closing-record rule as it stands at `9c91abb`, which is known to fail against Databento on the 2026-11-12 files; on those days Rust must produce the same wrong records. A pass is not evidence about the emission rules.
+
+**Method.** `tests/engine_compare.py`, batches of 100,000 messages for files. All files are owned, so the cost is $0.
+
+| # | Data | Compared |
+|---|---|---|
+| R1 | 10,000 random streams of 400 events, as before but with more trades and end-of-event markers | Everything in the earlier R1, plus every field of every MBP update at depths 1, 3 and 10 |
+| R3 | CL 2026-03-11; CL, ZN and SR3 2026-11-12; each at MBP-1 and MBP-10 | Every byte of every generated Databento record |
+| R4 | NQ 2026-10-14 at MBP-1 | The same |
+
+**Pass rule.** 0 differences and equal record counts. Each runs once, on the commit that adds this entry.
