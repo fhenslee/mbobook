@@ -93,7 +93,7 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
 | 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
-| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the build is in place, no Rust order book yet |
+| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the Rust book exists but is not callable from Python yet |
 | 4 | Descriptive microstructure analytics | planned |
 
 ## Install (development)

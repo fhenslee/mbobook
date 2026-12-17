@@ -17,3 +17,4 @@ missing_docs = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
+similar_names = "allow" # `side` and `size` are the domain's own words

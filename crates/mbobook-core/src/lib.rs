@@ -1,17 +1,33 @@
 //! Limit order book reconstruction from market-by-order events.
 //!
 //! This crate has no Python dependency and knows no vendor formats. The Python
-//! bindings live in `mbobook-py`.
+//! bindings live in `mbobook-py`. The behaviour matches the Python engine in
+//! `python/mbobook/book.py`, which is the reference.
+//!
+//! ```
+//! use mbobook_core::{Action, Event, Market, Side};
+//!
+//! let mut market = Market::new();
+//! market.apply(&Event {
+//!     action: Action::Add,
+//!     side: Some(Side::Bid),
+//!     order_id: 1,
+//!     price: Some(100),
+//!     size: 5,
+//!     instrument_id: 7,
+//!     publisher_id: 1,
+//!     is_tob: false,
+//! })?;
+//! let (bid, ask) = market.aggregated_bbo(7);
+//! assert_eq!(bid.map(|level| (level.price, level.size)), Some((100, 5)));
+//! assert!(ask.is_none());
+//! # Ok::<(), mbobook_core::BookError>(())
+//! ```
 
-/// Prices are fixed-point integers: `price / PRICE_SCALE` is the native price.
-pub const PRICE_SCALE: i64 = 1_000_000_000;
+mod book;
+mod event;
+mod market;
 
-#[cfg(test)]
-mod tests {
-    use super::PRICE_SCALE;
-
-    #[test]
-    fn price_scale_is_one_billion() {
-        assert_eq!(PRICE_SCALE, 10_i64.pow(9));
-    }
-}
+pub use book::{Book, BookError, LevelPair, Order, PriceLevel};
+pub use event::{Action, Event, PRICE_SCALE, Side};
+pub use market::Market;
