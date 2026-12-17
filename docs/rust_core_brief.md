@@ -1,6 +1,6 @@
 # Phase 3 brief: Rust core
 
-**Status: approved design, 2026-12-16.** The Rust engine matches the Python engine on real data. Benchmarks remain. The pass rules below get registered in `validation_log.md` before any real-data run.
+**Status: complete, 2026-12-16.** The Rust engine matches the Python engine on real data and generates MBP-1 27 times faster. The pass rules below get registered in `validation_log.md` before any real-data run.
 
 ## Goal
 
@@ -80,7 +80,7 @@ One at a time, each committed with its tests:
 2. `Book` and `Market` in Rust, with `cargo test` versions of the Python book tests. **Done 2026-12-16.** The exhaustive search also runs in Rust: both engines reach the same 7,300 distinct books with two orders, and the Rust book passes on all 91,016 with three.
 3. Batch binding, the adapter's column mapping, and the book equivalence run. **Done 2026-12-16**; R1 (book only) and R2 pass.
 4. `MbpBuilder` in Rust, and the MBP equivalence run. **Done 2026-12-16**; R1, R3 and R4 pass.
-5. Benchmarks, README and validation log.
+5. Benchmarks, README and validation log. **Done 2026-12-16**; the stop rule is met: 439 ns per message against a limit of 1,225.
 
 ## Pass rules
 
