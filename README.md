@@ -102,9 +102,9 @@ Results are recorded in [docs/validation_log.md](docs/validation_log.md), an app
 | ES, NQ, CL: five MBP-1 and two MBP-10 comparisons, each between files of the same Databento version | Development: used to infer the rules | 0 differences in 64,797,878 records |
 | CL, ZN, SR3 on 2026-11-12, each at MBP-1 and MBP-10 | Held out: first run on unseen files | All six fail |
 
-In the three held-out tests traced so far, every difference is in one rare kind of record: the one published when an exchange event contains a trade but leaves the visible book unchanged. Its `action`, `side`, `price` or `size` can be wrong, or it can be published when Databento publishes nothing. Book levels agreed on every record present in both files.
+The failures come from one rare kind of record, which Databento calls a *channel flush*: it marks the end of an event that published a trade but did not change the book. Databento has confirmed that its historical files fill these in wrongly and leave some out ([public issue](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data)). `mbobook` generates what Databento says it intends, so it does not match those files exactly. The validator therefore reports two comparisons: one of all records, and one with flush records set aside, in which every other record must match.
 
-**Compare files downloaded together.** Databento reprocesses history. Around August 2026, for example, the end-of-event flag on some GLBX events moved from the last order record to a separate `N` record. An MBO file from before such a change will not reproduce an MBP file from after it, even though neither is wrong. So:
+**Compare files downloaded together.** Databento reprocesses history. In August 2026, for example, the end-of-event flag on some GLBX events [moved](https://databento.com/blog/cme-normalization-changes-2026-07) from the last order record to a separate `N` record. An MBO file from before such a change will not reproduce an MBP file from after it, even though neither is wrong. So:
 
 - Download the MBO and MBP files for a day at the same time.
 - Note the `last_modified_date` that Databento's `metadata.get_dataset_condition` reports for the day. This project has not found that date inside the files themselves.

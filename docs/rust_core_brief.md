@@ -56,7 +56,7 @@ Everything in the README's Semantics section, plus these details of the current 
 - A modify to size 0 leaves a zero-size order in the book.
 - A top-of-book update replaces the side's levels but leaves older order IDs in the index.
 - Level counts exclude top-of-book updates.
-- The closing-record rule is ported as it stands at `9c91abb`. It is isolated in one function in each engine, because Databento's answer may change it.
+- The closing-record rule is ported as it stands at `9c91abb`. (Replaced in both engines on 2026-12-17 by the flush rule; see `validation_log.md`.) It is isolated in one function in each engine, because Databento's answer may change it.
 
 **Integer widths.** Python integers are unbounded. Rust uses `i64` prices, `u64` order IDs, `u32` order sizes and `u64` level totals. Values outside those ranges raise an error; nothing wraps.
 

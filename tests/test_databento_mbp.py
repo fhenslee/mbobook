@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+from collections.abc import Iterable
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +16,20 @@ dbn = pytest.importorskip("databento_dbn")
 np = pytest.importorskip("numpy")
 
 from mbobook.databento import to_event  # noqa: E402
-from mbobook.databento.batch import iter_mbp_records, mbp_dtype  # noqa: E402
-from mbobook.databento.mbp import iter_mbp, to_mbp_msg, write_mbp  # noqa: E402
+from mbobook.databento.batch import iter_mbp_records  # noqa: E402
+from mbobook.databento.mbp import (  # noqa: E402
+    iter_mbp,
+    mbp_dtype,
+    to_mbp_msg,
+    write_mbp,
+)
 from mbobook.databento.validate import (  # noqa: E402
-    compare_arrays,
-    compare_records,
-    record_fields,
+    Comparison,
+    Difference,
+    FlushCounts,
+    ValidationReport,
+    compare,
+    row_fields,
     validate_mbp,
 )
 from mbobook.mbp import MbpBuilder  # noqa: E402
@@ -132,7 +143,7 @@ def test_write_then_validate_round_trip(tmp_path: Path) -> None:
     store = db.DBNStore.from_file(out)
     assert getattr(store.schema, "value", str(store.schema)) == "mbp-1"
     report = validate_mbp(src, out)
-    assert report.passed and report.generated == report.reference == 4
+    assert report.passed and report.all.generated == report.all.reference == 4
 
 
 def test_report_identifies_both_files_by_content(tmp_path: Path) -> None:
@@ -146,43 +157,6 @@ def test_report_identifies_both_files_by_content(tmp_path: Path) -> None:
         assert (file.name, file.bytes) == (path.name, len(data))
         assert file.sha256 == hashlib.sha256(data).hexdigest()
         assert file.sha256 in report.summary()
-
-
-def test_field_difference_is_named() -> None:
-    gen = list(iter_mbp(session()))
-    ref = list(iter_mbp(session()))
-    fields = record_fields(ref[3])
-    ref[3] = dbn.MBP1Msg(
-        publisher_id=1,
-        instrument_id=42,
-        ts_event=fields["ts_event"],
-        price=fields["price"],
-        size=fields["size"],
-        action=dbn.Action.CANCEL,
-        side=dbn.Side.NONE,  # the only change
-        depth=0,
-        ts_recv=fields["ts_recv"],
-        flags=fields["flags"],
-        ts_in_delta=fields["ts_in_delta"],
-        sequence=fields["sequence"],
-        levels=ref[3].levels[0],
-    )
-    report = compare_records(gen, ref)
-    assert not report.passed and report.differing == 1
-    assert report.examples[0].position == 3 and report.examples[0].fields == ["side"]
-
-
-def test_missing_record_fails() -> None:
-    gen = list(iter_mbp(session()))
-    report = compare_records(gen, gen[:-1])
-    assert not report.passed
-    assert (report.generated, report.reference, report.differing) == (4, 3, 1)
-    assert report.examples[0].fields == ["<missing record>"]
-
-
-def test_identical_streams_pass() -> None:
-    report = compare_records(iter_mbp(session()), iter_mbp(session()))
-    assert report.passed and report.differing == 0
 
 
 def test_end_marker_supplies_header_fields_and_change_supplies_the_rest() -> None:
@@ -232,58 +206,144 @@ def test_batch_rejects_other_depths_and_sizes_that_do_not_fit(tmp_path: Path) ->
         next(iter_mbp_records(db.DBNStore.from_file(path), 1))
 
 
-def as_arrays(records: list[Any], size: int) -> list[Any]:
-    data = np.frombuffer(b"".join(bytes(r) for r in records), dtype=mbp_dtype(1))
-    return [data[i : i + size] for i in range(0, len(data), size)]
+# ---- the comparison ---------------------------------------------------------
 
 
-def changed(record: Any, **fields: Any) -> Any:
-    """A copy of an MBP-1 record with some header fields replaced."""
-    row = np.frombuffer(bytes(record), dtype=mbp_dtype(1)).copy()
-    for name, value in fields.items():
-        row[name] = value
-    values = {n: row[n][0].item() for n in row.dtype.names[2:14]}
-    values["action"] = dbn.Action(values["action"].decode())
-    values["side"] = dbn.Side(values["side"].decode())
-    return dbn.MBP1Msg(levels=record.levels[0], **values)
+def array(records: Iterable[Any], depth: int = 1) -> Any:
+    data = b"".join(bytes(r) for r in records)
+    return np.frombuffer(data, dtype=mbp_dtype(depth)).copy()
+
+
+def split(records: Any, size: int) -> list[Any]:
+    return [records[i : i + size] for i in range(0, len(records), size)]
+
+
+def simple_compare(gen: Any, ref: Any, max_examples: int) -> Comparison:
+    """A deliberately simple comparison, one record at a time."""
+    result = Comparison()
+    for at, (g, r) in enumerate(zip_longest(gen, ref)):
+        pair = [None if x is None else row_fields(x) for x in (g, r)]
+        result.generated += g is not None
+        result.reference += r is not None
+        if pair[0] != pair[1]:
+            diff = Difference(at, *pair)
+            result.differing += 1
+            result.field_counts.update(diff.fields)
+            if len(result.examples) < max_examples:
+                result.examples.append(diff)
+    return result
+
+
+def simple_flush(records: Any) -> list[bool]:
+    """Which records are flush records, one at a time."""
+    last: dict[Any, Any] = {}
+    out = []
+    for r in records:
+        book = (r["instrument_id"].item(), r["publisher_id"].item())
+        levels = {k: v for k, v in row_fields(r).items() if k[:4] in ("bid_", "ask_")}
+        snapshot = int(r["flags"]) & F_SNAPSHOT
+        repeat = last.get(book) == levels
+        out.append(bool(repeat and r["action"] != b"T" and not snapshot))
+        last[book] = levels
+    return out
+
+
+def check_against_simple(gen: Any, ref: Any, max_examples: int = 5) -> ValidationReport:
+    keep = [np.array([not f for f in simple_flush(x)], bool) for x in (gen, ref)]
+    flush = [x[~k] for x, k in zip((gen, ref), keep, strict=True)]
+    for sizes in ((1, 1), (1, 3), (3, 2), (100, 100)):
+        report = compare(
+            split(gen, sizes[0]), split(ref, sizes[1]), max_examples=max_examples
+        )
+        assert report.all == simple_compare(gen, ref, max_examples)
+        assert report.others == simple_compare(gen[keep[0]], ref[keep[1]], max_examples)
+        assert report.flush.generated == len(flush[0])
+        assert report.flush.reference == len(flush[1])
+    return report
+
+
+def flush_session() -> list[Any]:
+    """:func:`session`, then a trade whose event ends on a bare marker."""
+    return [
+        *session(),
+        mbo(T, NONE, PX, 1, 0, 20, 0),
+        mbo(dbn.Action.NONE, NONE, UNDEF, 0, 0, 21),
+        mbo(A, BID, PX, 9, 50, 22),
+    ]
 
 
 @pytest.mark.parametrize("max_examples", [0, 1, 2, 20])
 @pytest.mark.parametrize("case", ["same", "fields", "short", "long", "empty", "shift"])
-def test_array_comparison_gives_the_same_report(case: str, max_examples: int) -> None:
-    gen = list(iter_mbp(session()))
+def test_comparison_matches_a_simple_one(case: str, max_examples: int) -> None:
+    gen = array(iter_mbp(flush_session()))
+    ref = gen.copy()
+    if case == "fields":
+        ref["side"][0], ref["size"][0] = b"N", 99
+        ref["sequence"][2] = 7
+        ref["bid_sz_00"][3] += 1
     ref = {
-        "same": gen,
-        "fields": [
-            changed(gen[0], side=b"N", size=99),
-            gen[1],
-            changed(gen[2], sequence=7),
-            changed(gen[3], flags=1, depth=1, action=b"N"),
-        ],
-        "short": gen[:2],
-        "long": [*gen, gen[0], gen[1]],
-        "empty": [],
-        "shift": gen[1:],
-    }[case]
-    expected = compare_records(gen, ref, max_examples=max_examples)
-    for sizes in ((1, 1), (1, 3), (3, 2), (100, 100)):
-        report = compare_arrays(
-            as_arrays(gen, sizes[0]),
-            as_arrays(ref, sizes[1]),
-            max_examples=max_examples,
-        )
-        report.seconds, report.engine = expected.seconds, expected.engine
-        assert report == expected
-        assert report.passed == (case == "same")
+        "short": ref[:2],
+        "long": np.concatenate([ref, ref[:2]]),
+        "empty": ref[:0],
+        "shift": ref[1:],
+    }.get(case, ref)
+    report = check_against_simple(gen, ref, max_examples)
+    assert report.passed == report.others.passed == (case == "same")
+
+
+def test_flush_records_are_set_aside() -> None:
+    gen = array(iter_mbp(flush_session()))
+    assert simple_flush(gen) == [False] * 5 + [True, False]
+    wrong = gen.copy()  # as in Databento's files: an earlier order's fields
+    wrong["action"][5], wrong["price"][5], wrong["size"][5] = b"C", PX, 2
+    missing = np.delete(gen, 5)
+    for ref, counts in (
+        (gen, FlushCounts(1, 1, 1, 1)),
+        (wrong, FlushCounts(1, 1, 1, 0)),
+        (missing, FlushCounts(1, 0, 0, 0)),
+    ):
+        report = check_against_simple(gen, ref)
+        assert report.flush == counts
+        assert report.others.passed
+        assert report.passed == (ref is gen)
+
+
+def test_setting_flush_records_aside_hides_nothing_else() -> None:
+    gen = array(iter_mbp(flush_session()))
+    for at in (0, 1, 2, 3, 4, 6):
+        for name, value in (("action", b"M"), ("price", 1), ("ts_recv", 1)):
+            ref = gen.copy()
+            ref[name][at] = value
+            assert not check_against_simple(gen, ref).others.passed, (at, name)
+        assert not check_against_simple(gen, np.delete(gen, at)).others.passed
+
+
+def test_flush_records_are_found_per_book() -> None:
+    rng = np.random.default_rng(0)
+    records = np.zeros(400, dtype=mbp_dtype(1))
+    records["instrument_id"] = rng.integers(1, 4, 400)
+    records["publisher_id"] = rng.integers(1, 3, 400)
+    records["bid_px_00"] = rng.integers(0, 2, 400)
+    records["ask_ct_00"] = rng.integers(0, 2, 400)
+    records["action"] = rng.choice([b"T", b"N", b"C"], 400)
+    records["flags"] = rng.choice([0, F_LAST, F_LAST | F_SNAPSHOT], 400)
+    records["sequence"] = np.arange(400)
+    report = check_against_simple(records, records)
+    assert report.passed and report.flush.identical > 20
 
 
 def test_both_engines_validate_files_alike(tmp_path: Path) -> None:
     src, out = tmp_path / "mbo.dbn", tmp_path / "mbp1.dbn"
-    write_mbo(src, session())
+    write_mbo(src, flush_session())
     write_mbp(src, out)
     reports = [validate_mbp(src, out, engine=e) for e in ("python", "rust")]
+    for report in reports:
+        report.seconds = 0
+        assert "Without flush records" in report.summary()
+    assert dataclasses.replace(reports[0], engine="rust") == reports[1]
     assert [r.engine for r in reports] == ["python", "rust"]
-    assert all(r.passed and r.generated == 4 for r in reports)
+    assert all(r.passed and r.all.generated == 7 for r in reports)
+    assert reports[0].flush == FlushCounts(1, 1, 1, 1)
     assert reports[0].mbo_file == reports[1].mbo_file
     with pytest.raises(ValueError, match="engine"):
         validate_mbp(src, out, engine="other")  # type: ignore[arg-type]

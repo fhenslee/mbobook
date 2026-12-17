@@ -9,7 +9,7 @@ import pytest
 
 from mbobook.book import LevelPair
 from mbobook.event import Action, MboEvent, Side
-from mbobook.mbp import MbpBuilder
+from mbobook.mbp import MbpBuilder, MbpUpdate
 
 PX = 100_000_000_000
 TICK = 250_000_000
@@ -198,56 +198,74 @@ def test_trade_resets_the_reference_state() -> None:
     assert u is not None and u.side == "A"
 
 
-def test_closing_record_repeats_the_held_record_from_an_earlier_event() -> None:
+def is_flush(u: object) -> bool:
+    return isinstance(u, MbpUpdate) and (
+        (u.action, u.side, u.price, u.size, u.depth) == ("N", "N", None, 0, 0)
+    )
+
+
+MARKER = ev("N", "N", None, 0, oid=0)
+
+
+def test_flush_record_carries_the_markers_fields_not_an_earlier_orders() -> None:
     b = seeded()
-    # A deep add held by a marker, then a deep add that ends its own event.
-    assert b.apply(ev("A", "B", PX - TICK, 4, oid=3, last=False)) is None
-    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
-    assert b.apply(ev("A", "B", PX - 2 * TICK, 1, oid=4)) is None
+    assert b.apply(ev("C", "B", PX, 2, oid=1, last=False)) is None
+    assert b.apply(MARKER) is not None
     assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
-    u = b.apply(ev("N", "N", None, 0, oid=0))
-    assert u is not None
-    assert (u.action, u.side, u.price, u.size) == ("A", "B", PX - TICK, 4)
-    assert u.depth == 0 and u.levels == (LevelPair(PX, 5, 1, PX + TICK, 3, 1),)
+    u = b.apply(MARKER)
+    assert is_flush(u) and u is not None
+    assert u.levels == (LevelPair(PX, 3, 1, PX + TICK, 3, 1),)
 
 
-def test_closing_record_can_repeat_a_fill() -> None:
+def test_flush_record_before_anything_is_held() -> None:
     b = seeded()
     assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
-    assert b.apply(ev("F", "B", PX, 1, oid=1, last=False)) is None
-    u = b.apply(ev("N", "N", None, 0, oid=0))
-    assert u is not None and (u.action, u.side, u.price) == ("F", "B", PX)
+    assert is_flush(b.apply(MARKER))
 
 
-def test_no_closing_record_when_a_deeper_level_changed() -> None:
+@pytest.mark.parametrize("depth", [1, 2])
+def test_flush_record_when_order_changes_leave_the_levels_unchanged(depth: int) -> None:
+    b = MbpBuilder(depth)
+    b.apply(ev("A", "B", PX, 5, oid=1))
+    b.apply(ev("A", "B", PX - TICK, 5, oid=2))
+    # The trade fills an order that is then refreshed to the same size.
+    assert b.apply(ev("T", "N", PX, 5, oid=0, last=False)) is not None
+    assert b.apply(ev("F", "B", PX, 5, oid=1, last=False)) is None
+    assert b.apply(ev("M", "B", PX, 5, oid=1, last=False)) is None
+    assert is_flush(b.apply(MARKER))
+
+
+def test_flush_record_when_only_levels_below_the_output_depth_changed() -> None:
     b = seeded()
     assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
     assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
-    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+    assert is_flush(b.apply(MARKER))
 
 
-def test_closing_record_ignores_changes_below_ten_levels() -> None:
+def test_no_flush_record_when_the_levels_changed() -> None:
     b = seeded()
-    for i in range(1, 10):
-        b.apply(ev("A", "B", PX - i * TICK, 1, oid=100 + i))
-    assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
-    assert b.apply(ev("A", "B", PX - 10 * TICK, 1, oid=200, last=False)) is None
-    u = b.apply(ev("N", "N", None, 0, oid=0))
-    assert u is not None and (u.action, u.price) == ("A", PX - 10 * TICK)
+    assert b.apply(ev("T", "A", PX, 1, oid=9, last=False)) is not None
+    assert b.apply(ev("F", "B", PX, 1, oid=1, last=False)) is None
+    assert b.apply(ev("C", "B", PX, 1, oid=1, last=False)) is None
+    u = b.apply(MARKER)
+    assert u is not None and (u.action, u.side, u.price) == ("C", "B", PX)
 
 
-def test_no_closing_record_without_a_marker_or_a_trade() -> None:
+def test_no_flush_record_without_a_marker_or_a_trade() -> None:
     b = seeded()
     assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
     assert b.apply(ev("M", "B", PX, 5, oid=1)) is None  # ends its own event
     assert b.apply(ev("A", "B", PX - TICK, 1, oid=3, last=False)) is None
-    assert b.apply(ev("N", "N", None, 0, oid=0)) is None  # no trade this event
+    assert b.apply(MARKER) is None  # no trade in this event
 
 
-def test_no_closing_record_before_anything_is_held() -> None:
+def test_one_flush_record_per_event_and_publisher() -> None:
     b = seeded()
     assert b.apply(ev("T", "N", PX, 1, oid=0, last=False)) is not None
-    assert b.apply(ev("N", "N", None, 0, oid=0)) is None
+    other = ev("N", "N", None, 0, oid=0, publisher_id=2)
+    assert b.apply(other) is None
+    assert is_flush(b.apply(MARKER))
+    assert b.apply(MARKER) is None
 
 
 def test_side_comes_from_the_shallowest_changed_level_only() -> None:

@@ -706,3 +706,18 @@ A count that differs from this table is reported as a wrong prediction, separate
 **X2: engine equivalence.** R1, R3 and R4 are repeated with the same data and pass rule, because both engines changed.
 
 **Scope.** All of these are development files. Cost: $0.
+
+## 2026-12-17: Review of Databento's public notices
+
+Read from public pages: the first page of each status on the [issue tracker](https://issues.databento.com/roadmap) (39 of 175 issues) and what a search found. The rest of the list was not read.
+
+**The `N` end-of-event marker is documented.** A [post of 7 July 2026](https://databento.com/blog/cme-normalization-changes-2026-07) announced it: from August 2026 the end of an event is a separate record with `action = N` and `F_LAST`, applied to the full history. This log inferred it from the data on 2026-12-15 (rule 5). It is the likely cause of the August modification dates.
+
+**Issues that could affect this project, none of which touches a file used so far:**
+
+| Issue | Effect |
+|---|---|
+| #155, open: no `F_SNAPSHOT` on the CME restatement on Sundays since 2025-12-07 | Order priority within a level is wrong until the snapshot on Monday at 00:00 UTC, and the snapshot rule would not apply. Do not use Sunday sessions for tests. |
+| #113, open: on some US equities feeds, all of the `T`, `F` and `C` records of one execution carry `F_LAST` | The book is marked consistent before the cancel is applied. The XNAS file used here may be affected. The checks on it compare two engines with each other, so their results stand. |
+| #179, closed: gap on 2026-10-05, affecting the rest of that week | Avoid for tests. 2026-10-14 is the following week. |
+| #168, closed: degraded data on 2026-07-30 | Avoid for tests. |

@@ -345,8 +345,8 @@ def compare_mbp_file(path: Path, depth: int, batch_size: int = 100_000) -> int:
     """
     import databento as db
 
-    from mbobook.databento.batch import iter_mbp_records, mbp_dtype
-    from mbobook.databento.mbp import iter_mbp
+    from mbobook.databento.batch import iter_mbp_records
+    from mbobook.databento.mbp import iter_mbp, mbp_dtype
 
     size = mbp_dtype(depth).itemsize
     python = iter_mbp(db.DBNStore.from_file(path), depth)

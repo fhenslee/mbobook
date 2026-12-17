@@ -2,10 +2,10 @@
 
 :class:`MbpBuilder` applies each :class:`MboEvent` to a :class:`Market` and
 returns an :class:`MbpUpdate` whenever an MBP-N feed would publish a record.
-It returns ``None`` otherwise. The emission rules below were inferred by
-comparison with Databento's GLBX.MDP3 MBP-1 (see ``docs/validation_log.md`` for
-the days and results). They are **observed** behaviour, not a published
-specification:
+It returns ``None`` otherwise. Rules 1 to 5 were inferred by comparison with
+Databento's GLBX.MDP3 MBP files; they are **observed** behaviour, not a
+published specification. Rule 6 is what Databento says it intends, which its
+files do not all follow yet. See ``docs/validation_log.md`` for the evidence.
 
 1. **Snapshot** events (``is_snapshot``) publish nothing, except the one
    marked ``is_last``. It publishes the post-snapshot book with side ``N``.
@@ -19,14 +19,14 @@ specification:
    ``N`` if both did; changes at deeper levels do not count. Its action, price
    and size are those of the ``is_last`` event.
 5. **End-of-event markers** (``N`` with ``is_last``) close an event whose own
-   records did not carry ``is_last``. They publish under rule 4, with the
-   action, price and size of the *held* record: the latest order or fill event
-   not marked ``is_last``. Other ``N`` events never publish.
-6. **Closing records.** A marker that ends an event containing a trade also
-   publishes when nothing changed, if the top ten levels are the same as at
-   the event's last trade. It repeats the held record's action, side, price
-   and size, at depth 0. The held record can come from an earlier event. Ten
-   levels are compared whatever ``depth`` is.
+   records did not carry ``is_last``. Databento introduced them in August 2026
+   (https://databento.com/blog/cme-normalization-changes-2026-07). They publish
+   under rule 4, with the action, price and size of the *held* record: the
+   latest order event (``A`` / ``C`` / ``M`` / ``R``) not marked ``is_last``.
+6. **Flush records.** A marker that ends an event containing a trade publishes
+   even when nothing changed, so that the event still gets a record marked as
+   its last. It carries the marker's own fields: action and side ``N``, no
+   price, size 0 and depth 0. Any other ``N`` event never publishes.
 
 The reference state is the book at the last end of event or the last trade,
 whichever is later.
@@ -43,8 +43,6 @@ from mbobook.book import Book, LevelPair, Market
 from mbobook.event import Action, MboEvent, Side
 
 Levels = tuple[LevelPair, ...]
-
-_CLOSING_DEPTH = 10  # levels that must be unchanged for a closing record
 
 
 class MbpUpdate(NamedTuple):
@@ -92,10 +90,10 @@ class MbpBuilder:
         self.market = market if market is not None else Market()
         # Reference state for "changed", per (instrument, publisher).
         self._last: dict[tuple[int, int], Levels] = {}
-        # Latest order or fill event not marked is_last; kept across events.
+        # Latest order event not marked is_last; kept across events.
         self._held: dict[tuple[int, int], MboEvent] = {}
-        # Top ten levels at the last trade of the event in progress.
-        self._at_trade: dict[tuple[int, int], list[LevelPair]] = {}
+        # Books whose event in progress contains a trade.
+        self._traded: set[tuple[int, int]] = set()
 
     def levels(self, book: Book) -> Levels:
         """The top ``depth`` levels of ``book``, best first."""
@@ -119,32 +117,32 @@ class MbpBuilder:
             now = self.levels(book)
             self._last[key] = now
             if event.is_last:
-                self._at_trade.pop(key, None)
+                self._traded.discard(key)
             else:
-                self._at_trade[key] = book.get_snapshot(_CLOSING_DEPTH)
+                self._traded.add(key)
             return self._update(event, event.side, 0, now)
 
         if not event.is_last:
-            if action != "N":
+            if action in ("A", "C", "M", "R"):
                 self._held[key] = event
             return None
 
-        at_trade = self._at_trade.pop(key, None)
+        traded = key in self._traded
+        self._traded.discard(key)
         now = self.levels(book)
         prev = self._last.get(key)
         self._last[key] = now
         if action == "F":
+            return None
+        if now == prev:
+            if action == "N" and traded:
+                return self._update(event, "N", 0, now)
             return None
         if action == "N":
             held = self._held.get(key)
             if held is None:
                 return None
             event = held
-        if now == prev:
-            closes = action == "N" and at_trade is not None
-            if closes and at_trade == book.get_snapshot(_CLOSING_DEPTH):
-                return self._update(event, event.side, 0, now)
-            return None
         if prev is None:
             return self._update(event, event.side, 0, now)
         depth, side = _first_change(prev, now)
