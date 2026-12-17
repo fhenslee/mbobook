@@ -620,3 +620,20 @@ This is the stop rule of `rust_core_brief.md`.
 **Gate.** MBP-1 generation in Rust on CL 2026-11-12 takes at most 1,225 ns per message, a tenth of the 12,255 ns measured for Python before any Rust was written. If it does not, Rust does not ship until the reason is understood.
 
 **Also reported, not gated.** The book and MBP-10 on the same file, the Python times measured again, and the same table for ES 2025-12-01.
+
+## 2026-12-16: Result — benchmark (B1)
+
+Run once, on commit `342e068`. Intel Core i7-8650U, Windows 11, Python 3.12.10. Best of three rounds, one thread, from the file on disk to the finished result.
+
+**Gate: PASS.** Rust generates MBP-1 for CL 2026-11-12 in 439 ns per message. The limit was 1,225 ns.
+
+| Data | Task | Python | Rust | Speedup |
+|---|---|---:|---:|---:|
+| CL 2026-11-12, 4,485,882 messages | Book | 4,083 ns (18.3s) | 239 ns (1.1s) | 17x |
+| | MBP-1 | 11,786 ns (52.9s) | 439 ns (2.0s) | 27x |
+| | MBP-10 | 34,581 ns (155.1s) | 1,341 ns (6.0s) | 26x |
+| ES 2025-12-01, 14,358,739 messages | Book | 4,286 ns (61.5s) | 271 ns (3.9s) | 16x |
+| | MBP-1 | 13,476 ns (193.5s) | 521 ns (7.5s) | 26x |
+| | MBP-10 | 41,174 ns (591.2s) | 1,551 ns (22.3s) | 27x |
+
+Times are per message. These are single-machine figures on a laptop processor; other machines will differ.

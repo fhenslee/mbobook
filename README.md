@@ -24,19 +24,6 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
         best_bid, best_ask = market.aggregated_bbo(event.instrument_id)
 ```
 
-### Rust engine (in development)
-
-`mbobook.rust` replays events in batches and follows the same rules as `mbobook.Market`, which stays the default and the reference. Using it is always an explicit choice. It needs numpy (`mbobook[rust]`).
-
-```python
-from mbobook.databento.batch import iter_batches
-from mbobook.rust import Market
-
-market = Market()
-for batch in iter_batches(db.DBNStore.from_file("session.mbo.dbn.zst")):
-    levels = market.apply_levels(batch, depth=10)  # one record per exchange event
-```
-
 ### Market-by-price from market-by-order
 
 `MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files, with known gaps (see [Validation](#validation)); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
@@ -55,6 +42,34 @@ The Databento adapter writes ready-to-use DBN files and checks them against a re
 python -m mbobook.databento.mbp session.mbo.dbn.zst session.mbp-1.dbn --depth 1
 python -m mbobook.databento.validate session.mbo.dbn.zst databento.mbp-1.dbn.zst
 ```
+
+### Rust engine
+
+`mbobook.rust` replays events in batches, many times faster. It follows the same rules as `mbobook.Market` and `mbobook.MbpBuilder`, which stay the default and the reference, and using it is always an explicit choice. It needs numpy (`mbobook[rust]`).
+
+```python
+from mbobook.databento.batch import iter_batches, iter_mbp_records
+from mbobook.rust import Market
+
+store = db.DBNStore.from_file("session.mbo.dbn.zst")
+
+market = Market()
+for batch in iter_batches(store):
+    levels = market.apply_levels(batch, depth=10)  # one record per exchange event
+
+for records in iter_mbp_records(store, depth=1):  # numpy, in Databento's layout
+    ...
+```
+
+Time per message, from the file on disk to the finished result, on one thread of an Intel Core i7-8650U laptop (ES, 2025-12-01, 14.4 million messages):
+
+| Task | Python | Rust | Speedup |
+|------|-------:|-----:|--------:|
+| Book | 4,286 ns | 271 ns | 16x |
+| MBP-1 | 13,476 ns | 521 ns | 26x |
+| MBP-10 | 41,174 ns | 1,551 ns | 27x |
+
+Run `python tools/benchmark.py session.mbo.dbn.zst` to measure your own.
 
 ## Semantics
 
@@ -93,6 +108,8 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 - Note the `last_modified_date` that Databento's `metadata.get_dataset_condition` reports for the day. This project has not found that date inside the files themselves.
 - Keep the SHA-256 values that the validator prints. They identify exactly which files a result covers.
 
+**Equivalence of the two engines.** The Rust engine gives the same results as the Python engine: the same levels, resting orders and best prices on 26.6 million messages, and the same bytes for 38.5 million MBP records. Both are also checked on random streams, and on every possible small book. This says nothing about agreement with Databento, which is covered above.
+
 **Equivalence with the original engine.** Replaying full sessions through `mbobook` and through the engine it was extracted from gives identical results at every end-of-event boundary: the same aggregated BBO and the same per-publisher top-10 depth. Periodic deep checks also found identical full order queues.
 
 | Session | Messages | End-of-event checks | Differences |
@@ -106,7 +123,7 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
 | 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
-| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the Rust book works from Python; MBP generation is still Python only |
+| 3 | Rust core via PyO3, exact equivalence to the Python engine | done |
 | 4 | Descriptive microstructure analytics | planned |
 
 ## Install (development)
