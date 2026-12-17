@@ -539,3 +539,22 @@ Run once, on commit `919b3e8`. Cost: $0.
 | CL 2026-11-12 | 4,485,882 | **PASS** |
 | SR3 2026-11-12 | 1,010,898 | **PASS** |
 | XNAS.ITCH CAR 2026-04-22 | 740,617 | **PASS** |
+
+## 2026-12-16: Registration — Rust book against the Python book (R1, R2)
+
+These are checks R1 and R2 of `rust_core_brief.md`, for the order book only. R1 is repeated with MBP generation in step 4. The reference is the Python book, not Databento, so a pass says the two engines agree and nothing more.
+
+**Method.** `tests/engine_compare.py` replays the same events through both. The Python book gets events mapped one message at a time, and the Rust book gets them in batches, so the batch mapping is tested as well. All files are owned, so the cost is $0.
+
+At every `is_last` event these must be equal:
+- the top ten levels (price, size, count) of the book the event belongs to
+- the best bid and ask across publishers
+
+At the end of every batch, every resting order must be equal: side, price, order ID, size, top-of-book mark and priority order.
+
+| # | Data | Batches |
+|---|---|---|
+| R1 | 10,000 seeded random streams of 400 events, two instruments and three publishers, including invalid events | Random sizes from 0 to 400 |
+| R2 | ES 2025-12-01, XNAS.ITCH CAR 2026-04-22, CL and ZN 2026-11-12 | 100,000 messages |
+
+**Pass rule.** 0 differences. In R1, both engines must also reject the same events at the same row. In R2, neither may reject anything. Each runs once, on the commit that adds this entry.

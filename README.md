@@ -24,6 +24,19 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
         best_bid, best_ask = market.aggregated_bbo(event.instrument_id)
 ```
 
+### Rust engine (in development)
+
+`mbobook.rust` replays events in batches and follows the same rules as `mbobook.Market`, which stays the default and the reference. Using it is always an explicit choice. It needs numpy (`mbobook[rust]`).
+
+```python
+from mbobook.databento.batch import iter_batches
+from mbobook.rust import Market
+
+market = Market()
+for batch in iter_batches(db.DBNStore.from_file("session.mbo.dbn.zst")):
+    levels = market.apply_levels(batch, depth=10)  # one record per exchange event
+```
+
 ### Market-by-price from market-by-order
 
 `MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files, with known gaps (see [Validation](#validation)); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
@@ -93,7 +106,7 @@ In the three held-out tests traced so far, every difference is in one rare kind 
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
 | 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
-| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the Rust book exists but is not callable from Python yet |
+| 3 | Rust core via PyO3, exact equivalence to the Python engine | in progress: the Rust book works from Python; MBP generation is still Python only |
 | 4 | Descriptive microstructure analytics | planned |
 
 ## Install (development)

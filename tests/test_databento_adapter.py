@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import product
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,7 +12,9 @@ db = pytest.importorskip("databento")
 dbn = pytest.importorskip("databento_dbn")
 
 from mbobook.databento import iter_events, to_event  # noqa: E402
+from mbobook.databento.batch import iter_batches  # noqa: E402
 from mbobook.event import MboEvent  # noqa: E402
+from test_databento_mbp import write_mbo  # noqa: E402
 
 
 def msg(
@@ -75,3 +79,23 @@ def test_iter_events() -> None:
         msg(dbn.Action.TRADE, dbn.Side.ASK, 101),
     ]
     assert [e.action for e in iter_events(records)] == ["A", "T"]
+
+
+def test_batches_hold_the_same_events_as_the_per_message_mapping(
+    tmp_path: Path,
+) -> None:
+    sides = (dbn.Side.BID, dbn.Side.ASK, dbn.Side.NONE)
+    flags = (0, *(int(f) for f in db.RecordFlags), 0xFF)
+    records = [
+        msg(action, side, price, flag, order_id=2**64 - 1, size=2**32 - 1)
+        for action, side, price, flag in product(
+            dbn.Action.variants(), sides, (-5, 100, db.UNDEF_PRICE), flags
+        )
+    ]
+    path = tmp_path / "all.mbo.dbn"
+    write_mbo(path, records)
+    expected = list(iter_events(db.DBNStore.from_file(path)))
+    assert len(expected) == len(records) > 400
+    batches = list(iter_batches(db.DBNStore.from_file(path), count=100))
+    assert [len(b) for b in batches][:-1] == [100] * (len(batches) - 1)
+    assert [b.event(i) for b in batches for i in range(len(b))] == expected

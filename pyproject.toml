@@ -19,7 +19,11 @@ dependencies = [
 databento = [
     "databento>=0.60",
 ]
+rust = [
+    "numpy>=2.0",
+]
 dev = [
+    "numpy>=2.0",
     "databento>=0.60",
     "pytest>=8",
     "mypy>=1.18",
