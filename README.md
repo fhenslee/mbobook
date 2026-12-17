@@ -43,6 +43,8 @@ python -m mbobook.databento.mbp session.mbo.dbn.zst session.mbp-1.dbn --depth 1
 python -m mbobook.databento.validate session.mbo.dbn.zst databento.mbp-1.dbn.zst
 ```
 
+Add `--engine rust` to the second command to get the same report much faster.
+
 ### Rust engine
 
 `mbobook.rust` replays events in batches, many times faster. It follows the same rules as `mbobook.Market` and `mbobook.MbpBuilder`, which stay the default and the reference, and using it is always an explicit choice. It needs numpy (`mbobook[rust]`).
