@@ -175,4 +175,7 @@ This project is not affiliated with or endorsed by Databento.
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+MIT; see [LICENSE](LICENSE). This covers the original work in this repository.
+Parts of `mbobook/book.py` come from Databento's published example (see
+[Credits](#credits)), and this license grants no rights to those parts beyond
+what Databento allows.
