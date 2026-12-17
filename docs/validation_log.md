@@ -610,3 +610,13 @@ Run once each, on commit `3bd55ed`. Cost: $0.
 In R1, both engines rejected the same 41,458 events at the same rows. The 2026-11-12 record counts equal those of U1-U6, so Rust also reproduces the output that fails against Databento.
 
 **What this supports.** Rust generates the same 38,458,364 records as Python on these files, to the byte. It says nothing new about whether those records match Databento's.
+
+## 2026-12-16: Registration — benchmark (B1)
+
+This is the stop rule of `rust_core_brief.md`.
+
+**Method.** `tools/benchmark.py`, best of three rounds, one thread, on an otherwise idle machine. Each time runs from the file on disk to the finished result, including decoding. The release build is used.
+
+**Gate.** MBP-1 generation in Rust on CL 2026-11-12 takes at most 1,225 ns per message, a tenth of the 12,255 ns measured for Python before any Rust was written. If it does not, Rust does not ship until the reason is understood.
+
+**Also reported, not gated.** The book and MBP-10 on the same file, the Python times measured again, and the same table for ES 2025-12-01.
