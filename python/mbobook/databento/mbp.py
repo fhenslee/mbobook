@@ -21,6 +21,7 @@ from typing import Any, BinaryIO
 
 import databento as db
 import databento_dbn as dbn
+import numpy as np
 
 from mbobook.book import LevelPair
 from mbobook.databento import to_event
@@ -28,6 +29,33 @@ from mbobook.mbp import MbpBuilder, MbpUpdate
 
 _UNDEF_PRICE: int = int(db.UNDEF_PRICE)
 _SCHEMAS = {1: dbn.Schema("mbp-1"), 10: dbn.Schema("mbp-10")}
+
+
+def mbp_dtype(depth: int) -> np.dtype[Any]:
+    """The layout of a Databento ``MBP1Msg`` or ``MBP10Msg``."""
+    if depth not in (1, 10):
+        raise ValueError(f"Databento MBP records have depth 1 or 10, not {depth}")
+    fields = [
+        ("length", "u1"),
+        ("rtype", "u1"),
+        ("publisher_id", "<u2"),
+        ("instrument_id", "<u4"),
+        ("ts_event", "<u8"),
+        ("price", "<i8"),
+        ("size", "<u4"),
+        ("action", "S1"),
+        ("side", "S1"),
+        ("flags", "u1"),
+        ("depth", "u1"),
+        ("ts_recv", "<u8"),
+        ("ts_in_delta", "<i4"),
+        ("sequence", "<u4"),
+    ]
+    for i in range(depth):
+        fields += [(f"{side}_px_{i:02d}", "<i8") for side in ("bid", "ask")]
+        fields += [(f"{side}_sz_{i:02d}", "<u4") for side in ("bid", "ask")]
+        fields += [(f"{side}_ct_{i:02d}", "<u4") for side in ("bid", "ask")]
+    return np.dtype(fields)
 
 
 def _pair(level: LevelPair) -> Any:

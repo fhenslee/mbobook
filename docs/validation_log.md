@@ -658,3 +658,109 @@ Run once, on commit `e146250`. Cost: $0. **PASS:** all 13 reports equal the save
 Comparing all 13 pairs took 146 seconds in total, with the slowest (G7, ES MBP-10) at 34 seconds. The saved runs took between 48 and 4,141 seconds each. They ran up to four at a time, so the two sets of times are not a fair benchmark; B1 is.
 
 This reruns known results with a faster tool. It adds no evidence about the emission rules.
+
+## 2026-12-17: Databento's answer on closing records
+
+Databento calls these **channel flush** records. In summary:
+
+- They are intentional. One is published at the end of an event when nothing else in the event carried `F_LAST`.
+- Their `action` should be `N`. Repeating the action, price and size of an earlier order is a bug, at both depths.
+- An event whose order changes leave the book unchanged should get one too. Their absence on 2026-11-12 is another bug, which is being worked on.
+- The MBP-1 bug is tracked in [public issue 164](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data), which says that live data is not affected. A comment there dated 8 September says a fix is deployed for data from 2026-09-05, and that earlier data will be regenerated later.
+
+**What this means here.** The closing-record rule at `9c91abb` reproduced a vendor bug. The fix is also partial: our 2026-11-12 files are dated after it, yet no MBP-10 flush record and not every MBP-1 flush record is right.
+
+| Files | Flush records | Right in MBP-1 | Right in MBP-10 | Missing from both |
+|---|---:|---:|---:|---:|
+| CL 2026-03-11 | 13,651 | 0 | 0 | 0 |
+| CL 2026-11-12 | 2,477 | 2,365 | 0 | 238 |
+| ZN 2026-11-12 | 235 | 233 | 0 | 22 |
+| SR3 2026-11-12 | 46 | 45 | 0 | 0 |
+
+"Right" means action and side `N`, no price, size 0 and depth 0.
+
+## 2026-12-17: Registration — intended flush rule, and flush records set aside (X1, X2)
+
+**Rule change, in both engines.** The generator now follows what Databento says it intends, not what today's files contain. An end-of-event marker that closes an event containing a trade, and that leaves the output levels unchanged, publishes a record with the marker's own fields: action and side `N`, no price, size 0, depth 0. This replaces the closing-record rule, including its ten-level test. Fills are no longer held for later use.
+
+**Our reading, not confirmed.** When only levels below the output depth changed, today's files have no flush record. That is 92 events in MBP-1 over the four days above. Databento's description implies there should be one, so one is generated.
+
+**Validator change.** The strict comparison of all records stays and still decides the exit code. A second comparison sets flush records aside in both streams. In either stream, a flush record is one that is not a trade, is not part of a snapshot, and has the same levels as the previous record for that instrument and publisher. Every other record must still match in every field. Flush records are counted: generated, in the reference, in both (same instrument, publisher, timestamps and sequence), and identical in every field.
+
+**X1: the 13 file pairs of G1-G7 and U1-U6.** Pass rule: with flush records set aside, equal counts and 0 differing records on every pair. U2, U3 and U4 were never traced, so this is a real test of the claim that only flush records are wrong there. Expected flush counts, derived from the raw files before the code was written:
+
+| Pair | Generated | Reference | In both | Identical |
+|---|---:|---:|---:|---:|
+| G1 CL MBP-1 March | 13,729 | 13,651 | 13,651 | 0 |
+| G2 CL MBP-10 March | 13,651 | 13,651 | 13,651 | 0 |
+| U1 CL MBP-1 November | 2,727 | 2,477 | 2,477 | 2,365 |
+| U2 CL MBP-10 November | 2,715 | 2,477 | 2,477 | 0 |
+| U3 ZN MBP-1 November | 259 | 235 | 235 | 233 |
+| U4 ZN MBP-10 November | 257 | 235 | 235 | 0 |
+| U5 SR3 MBP-1 November | 46 | 46 | 46 | 45 |
+| U6 SR3 MBP-10 November | 46 | 46 | 46 | 0 |
+| G3-G7 | 0 | 0 | 0 | 0 |
+
+A count that differs from this table is reported as a wrong prediction, separately from the pass rule. The strict comparison should pass on G3-G7 and fail on the rest.
+
+**X2: engine equivalence.** R1, R3 and R4 are repeated with the same data and pass rule, because both engines changed.
+
+**Scope.** All of these are development files. Cost: $0.
+
+## 2026-12-17: Review of Databento's public notices
+
+Read from public pages: the first page of each status on the [issue tracker](https://issues.databento.com/roadmap) (39 of 175 issues) and what a search found. The rest of the list was not read.
+
+**The `N` end-of-event marker is documented.** A [post of 7 July 2026](https://databento.com/blog/cme-normalization-changes-2026-07) announced it: from August 2026 the end of an event is a separate record with `action = N` and `F_LAST`, applied to the full history. This log inferred it from the data on 2026-12-15 (rule 5). It is the likely cause of the August modification dates.
+
+**Issues that could affect this project, none of which touches a file used so far:**
+
+| Issue | Effect |
+|---|---|
+| #155, open: no `F_SNAPSHOT` on the CME restatement on Sundays since 2025-12-07 | Order priority within a level is wrong until the snapshot on Monday at 00:00 UTC, and the snapshot rule would not apply. Do not use Sunday sessions for tests. |
+| #113, open: on some US equities feeds, all of the `T`, `F` and `C` records of one execution carry `F_LAST` | The book is marked consistent before the cancel is applied. The XNAS file used here may be affected. The checks on it compare two engines with each other, so their results stand. |
+| #179, closed: gap on 2026-10-05, affecting the rest of that week | Avoid for tests. 2026-10-14 is the following week. |
+| #168, closed: degraded data on 2026-07-30 | Avoid for tests. |
+
+## 2026-12-17: Result — intended flush rule, and flush records set aside (X1)
+
+Run once, on commit `d1959fe`, with the Rust engine. Cost: $0. **PASS on all 13 pairs.**
+
+| Pair | Records without flush records | Differing | All records |
+|---|---:|---:|---|
+| G1 CL MBP-1 2026-03-11 | 2,777,747 | 0 | Fail |
+| G2 CL MBP-10 2026-03-11 | 3,970,059 | 0 | Fail |
+| G3 ES MBP-1 2025-12-01 | 9,336,159 | 0 | Pass |
+| G4 ES MBP-1 2026-02-06 | 10,307,626 | 0 | Pass |
+| G5 NQ MBP-1 2026-01-09 | 9,417,340 | 0 | Pass |
+| G6 NQ MBP-1 2026-10-14 | 15,651,499 | 0 | Pass |
+| G7 ES MBP-10 2026-02-06 | 13,310,146 | 0 | Pass |
+| U1 CL MBP-1 2026-11-12 | 2,313,770 | 0 | Fail |
+| U2 CL MBP-10 2026-11-12 | 3,030,660 | 0 | Fail |
+| U3 ZN MBP-1 2026-11-12 | 4,031,601 | 0 | Fail |
+| U4 ZN MBP-10 2026-11-12 | 5,282,416 | 0 | Fail |
+| U5 SR3 MBP-1 2026-11-12 | 633,776 | 0 | Fail |
+| U6 SR3 MBP-10 2026-11-12 | 733,498 | 0 | Fail |
+
+All 52 flush counts equal the predictions in the registration.
+
+**What this supports.** On these files, flush records are the only ones that differ from Databento's: 80,796,297 other records match in every field. That includes U2, U3 and U4, which had never been traced. The six failures of U1-U6 are therefore fully explained by flush records, which Databento has confirmed it fills in wrongly.
+
+**What it does not.** These are development files. "Without flush records" was defined after seeing them, so the claim needs its own held-out day. No result here covers venues other than GLBX.MDP3, files with several instruments, or Sunday sessions.
+
+## 2026-12-17: Result — engine equivalence after the flush rule (X2)
+
+Run once, on the code of commit `d1959fe`. Cost: $0. **PASS:** 0 differences.
+
+| Check | Data | Records compared |
+|---|---|---:|
+| R1 | 10,000 random streams: books / MBP at depths 1, 3 and 10 | 750,332 / 2,031,310 |
+| R3 | CL 2026-03-11 MBP-1 / MBP-10 | 2,791,476 / 3,983,710 |
+| R3 | CL 2026-11-12 MBP-1 / MBP-10 | 2,316,497 / 3,033,375 |
+| R3 | ZN 2026-11-12 MBP-1 / MBP-10 | 4,031,860 / 5,282,673 |
+| R3 | SR3 2026-11-12 MBP-1 / MBP-10 | 633,822 / 733,544 |
+| R4 | NQ 2026-10-14 MBP-1 | 15,651,499 |
+
+Rust and Python generate the same 38,458,456 records, to the byte. The MBP-1 counts are higher than before the rule change by 78 (CL March), 12 (CL November) and 2 (ZN), the events where only levels below the best price changed.
+
+**Decision, 2026-12-17.** No more data will be bought for this project. The claim that only flush records differ therefore rests on development files and has no held-out confirmation.

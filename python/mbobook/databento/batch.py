@@ -15,6 +15,7 @@ from numpy.typing import NDArray
 
 from mbobook.batch import EventBatch
 from mbobook.databento import _F_LAST, _F_SNAPSHOT, _F_TOB, _UNDEF_PRICE
+from mbobook.databento.mbp import mbp_dtype
 from mbobook.rust import MbpBuilder, MbpUpdates
 
 
@@ -42,33 +43,6 @@ def iter_batches(store: Any, count: int = 1_000_000) -> Iterator[EventBatch]:
     """Yield an ``mbo`` ``databento.DBNStore`` in batches of up to ``count``."""
     for records in store.to_ndarray(count=count):
         yield to_batch(records)
-
-
-def mbp_dtype(depth: int) -> np.dtype[Any]:
-    """The layout of a Databento ``MBP1Msg`` or ``MBP10Msg``."""
-    if depth not in (1, 10):
-        raise ValueError(f"Databento MBP records have depth 1 or 10, not {depth}")
-    fields = [
-        ("length", "u1"),
-        ("rtype", "u1"),
-        ("publisher_id", "<u2"),
-        ("instrument_id", "<u4"),
-        ("ts_event", "<u8"),
-        ("price", "<i8"),
-        ("size", "<u4"),
-        ("action", "S1"),
-        ("side", "S1"),
-        ("flags", "u1"),
-        ("depth", "u1"),
-        ("ts_recv", "<u8"),
-        ("ts_in_delta", "<i4"),
-        ("sequence", "<u4"),
-    ]
-    for i in range(depth):
-        fields += [(f"{side}_px_{i:02d}", "<i8") for side in ("bid", "ask")]
-        fields += [(f"{side}_sz_{i:02d}", "<u4") for side in ("bid", "ask")]
-        fields += [(f"{side}_ct_{i:02d}", "<u4") for side in ("bid", "ask")]
-    return np.dtype(fields)
 
 
 def to_mbp_records(records: NDArray[Any], updates: MbpUpdates) -> NDArray[Any]:

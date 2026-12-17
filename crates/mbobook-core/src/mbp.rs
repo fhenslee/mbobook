@@ -1,18 +1,13 @@
 //! Market-by-price updates generated from market-by-order events.
 //!
 //! This is a port of `python/mbobook/mbp.py`, whose module documentation states
-//! the emission rules and how they were found. The rules are observed vendor
-//! behaviour, not a published specification, and known to be incomplete for
-//! closing records.
+//! the emission rules and where they come from.
 
 use std::collections::HashMap;
 
 use crate::book::{Book, BookError, LevelPair};
 use crate::event::{Action, Event, Side};
 use crate::market::Market;
-
-/// Levels that must be unchanged for a closing record, whatever the depth.
-const CLOSING_DEPTH: usize = 10;
 
 /// One market-by-price record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,13 +42,10 @@ struct State {
     last: Option<Vec<LevelPair>>,
     /// Spare buffer, swapped with `last` so that nothing is allocated.
     spare: Vec<LevelPair>,
-    /// The latest order or fill event not marked `is_last`. It is kept across
-    /// events.
+    /// The latest order event not marked `is_last`. It is kept across events.
     held: Option<Event>,
     /// Whether the event in progress contains a trade.
     traded: bool,
-    /// The top [`CLOSING_DEPTH`] levels at that trade.
-    at_trade: Vec<LevelPair>,
 }
 
 impl State {
@@ -90,16 +82,6 @@ impl State {
             depth,
             levels: self.last.as_deref().unwrap_or_default(),
         }
-    }
-
-    /// Whether an end-of-event marker that changed nothing still publishes.
-    ///
-    /// This is the one rule known to differ between vendor files, so it is kept
-    /// apart from the others.
-    fn closes(&self, marker: &Event, traded: bool, book: &Book) -> bool {
-        marker.action == Action::None
-            && traded
-            && book.pairs(CLOSING_DEPTH).eq(self.at_trade.iter().copied())
     }
 }
 
@@ -154,14 +136,10 @@ impl MbpBuilder {
         if event.action == Action::Trade {
             state.advance(book, self.depth);
             state.traded = !event.is_last;
-            if state.traded {
-                state.at_trade.clear();
-                state.at_trade.extend(book.pairs(CLOSING_DEPTH));
-            }
             return Ok(Some(state.update(event, event.side, 0)));
         }
         if !event.is_last {
-            if event.action != Action::None {
+            if !matches!(event.action, Action::None | Action::Fill) {
                 state.held = Some(*event);
             }
             return Ok(None);
@@ -169,21 +147,22 @@ impl MbpBuilder {
 
         let traded = std::mem::take(&mut state.traded);
         let change = state.advance(book, self.depth);
-        let source = match event.action {
-            Action::Fill => return Ok(None),
-            Action::None => state.held,
-            _ => Some(*event),
-        };
-        let Some(source) = source else {
+        let is_marker = event.action == Action::None;
+        if event.action == Action::Fill {
+            return Ok(None);
+        }
+        if matches!(change, Change::Same) {
+            // A flush record marks the end of an event that published a trade.
+            return Ok((is_marker && traded).then(|| state.update(event, None, 0)));
+        }
+        let Some(source) = (if is_marker { state.held } else { Some(*event) }) else {
             return Ok(None); // a marker, with nothing to describe yet
         };
-        Ok(match change {
-            Change::First => Some(state.update(&source, source.side, 0)),
-            Change::At(depth, side) => Some(state.update(&source, side, depth)),
-            Change::Same => state
-                .closes(event, traded, book)
-                .then(|| state.update(&source, source.side, 0)),
-        })
+        let (depth, side) = match change {
+            Change::At(depth, side) => (depth, side),
+            _ => (0, source.side),
+        };
+        Ok(Some(state.update(&source, side, depth)))
     }
 }
 
@@ -270,26 +249,26 @@ mod tests {
         assert_eq!(update, Some(expected));
     }
 
+    const FLUSH: Fields = (Action::None, None, None, 0, 0);
+
     #[test]
-    fn closing_record_repeats_the_held_event_after_a_trade() {
+    fn a_marker_after_a_trade_that_changed_nothing_is_a_flush_record() {
         let mut b = seeded(1);
         apply(&mut b, more(ev(Action::Cancel, Side::Bid, 1, 100, 2)));
         apply(&mut b, MARKER);
         let trade = ev(Action::Trade, Side::Ask, 9, 100, 4);
         assert!(apply(&mut b, more(trade)).is_some());
-        let closing = (Action::Cancel, Some(Side::Bid), Some(100), 2, 0);
-        assert_eq!(apply(&mut b, MARKER), Some(closing));
+        assert_eq!(apply(&mut b, MARKER), Some(FLUSH)); // not the cancel
+        assert_eq!(apply(&mut b, MARKER), None); // no trade in this event
     }
 
     #[test]
-    fn no_closing_record_if_a_level_below_the_output_depth_changed() {
+    fn order_changes_below_the_output_depth_still_give_a_flush_record() {
         let mut b = seeded(1);
         assert!(apply(&mut b, more(ev(Action::Trade, Side::Ask, 9, 100, 4))).is_some());
-        assert_eq!(
-            apply(&mut b, more(ev(Action::Add, Side::Bid, 3, 99, 1))),
-            None
-        );
-        assert_eq!(apply(&mut b, MARKER), None);
+        let deeper = more(ev(Action::Add, Side::Bid, 3, 99, 1));
+        assert_eq!(apply(&mut b, deeper), None);
+        assert_eq!(apply(&mut b, MARKER), Some(FLUSH));
     }
 
     #[test]
