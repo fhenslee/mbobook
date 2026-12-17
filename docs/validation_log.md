@@ -764,3 +764,7 @@ Run once, on the code of commit `d1959fe`. Cost: $0. **PASS:** 0 differences.
 Rust and Python generate the same 38,458,456 records, to the byte. The MBP-1 counts are higher than before the rule change by 78 (CL March), 12 (CL November) and 2 (ZN), the events where only levels below the best price changed.
 
 **Decision, 2026-12-17.** No more data will be bought for this project. The claim that only flush records differ therefore rests on development files and has no held-out confirmation.
+
+## 2026-12-17: Commit IDs changed
+
+Before first publication, every commit was rewritten to change the author's email address. The contents, dates and messages are unchanged, but every commit ID changed. The IDs cited in the entries above are the old ones; [commit_ids.md](commit_ids.md) maps each to its new ID.

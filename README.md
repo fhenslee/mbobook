@@ -1,15 +1,47 @@
 # mbobook
 
-Limit order book reconstruction from market-by-order events. Includes a
-Databento MBO adapter.
+Limit order book reconstruction from market-by-order (MBO) events, in Python
+and Rust.
 
-The core (`Book`, `Market`, `MboEvent`) is vendor-neutral: it consumes a small
-event type owned by this package and stores its own order records. Vendor
-conversion lives in adapters; `mbobook.databento` is the only one today.
+- **Rebuilds the full order book** (every order, in queue priority) from MBO
+  events, for any number of instruments and venues.
+- **Generates market-by-price data** (MBP-1 and MBP-10) from the book, in
+  Databento's record format.
+- **Checks its output against Databento's own MBP files**, field by field. On
+  80.8 million records from four futures products, everything matches except
+  one kind of record that Databento has confirmed its files get wrong (see
+  [Validation](#validation)).
+- **A Rust engine** gives the same results as the Python one, byte for byte,
+  16 to 27 times faster.
 
-> **Status:** early development (v0.1.0.dev0).
+The core is vendor-neutral: it consumes a small event type of its own, and all
+Databento conversion lives in `mbobook.databento`.
+
+> **Status:** early development (v0.1.0.dev0). Nothing is published to PyPI.
+
+## Install
+
+Requires Python 3.12 or later and a [Rust toolchain](https://rustup.rs) (1.85
+or later) to build from source.
+
+```bash
+git clone <this repository> && cd mbobook
+python -m venv .venv
+source .venv/bin/activate          # on Windows: .venv\Scripts\activate
+pip install "maturin>=1.16,<2"
+maturin develop --release --extras dev
+pytest
+```
+
+Use `maturin develop`, not `pip install -e .`: `databento` depends on
+`pip-system-certs`, which can break pip's isolated build step. Run
+`maturin develop` again after changing Rust code. The Python core needs only
+`sortedcontainers`; the Databento adapter and the Rust engine also need
+`databento` and `numpy`.
 
 ## Usage
+
+### Rebuild the book
 
 ```python
 import databento as db
@@ -20,13 +52,15 @@ from mbobook.databento import iter_events
 market = Market()
 for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
     market.apply(event)
-    if event.is_last:  # book is consistent at the end of an exchange event
+    if event.is_last:  # the book is consistent at the end of an exchange event
         best_bid, best_ask = market.aggregated_bbo(event.instrument_id)
 ```
 
-### Market-by-price from market-by-order
+### Generate market-by-price data
 
-`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files and its notices (see [Validation](#validation) for how well they match); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
+`MbpBuilder` publishes an MBP-N update whenever Databento's MBP-N would. Its
+rules, and where each comes from, are documented in
+[`mbobook/mbp.py`](python/mbobook/mbp.py).
 
 ```python
 from mbobook import MbpBuilder
@@ -36,18 +70,21 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
     update = builder.apply(event)  # MbpUpdate, or None if nothing is published
 ```
 
-The Databento adapter writes ready-to-use DBN files and checks them against a reference:
+From the command line, write a DBN file, or compare with one of Databento's:
 
 ```bash
 python -m mbobook.databento.mbp session.mbo.dbn.zst session.mbp-1.dbn --depth 1
-python -m mbobook.databento.validate session.mbo.dbn.zst databento.mbp-1.dbn.zst
+python -m mbobook.databento.validate --engine rust session.mbo.dbn.zst databento.mbp-1.dbn.zst
 ```
 
-Add `--engine rust` to the second command to get the same report much faster.
+The validator exits with 1 unless every record matches, channel flush records
+included; its report also shows the result without them (see [Validation](#validation)).
 
-### Rust engine
+### Use the Rust engine
 
-`mbobook.rust` replays events in batches, many times faster. It follows the same rules as `mbobook.Market` and `mbobook.MbpBuilder`, which stay the default and the reference, and using it is always an explicit choice. It needs numpy (`mbobook[rust]`).
+`mbobook.rust` processes events in batches. It follows the same rules as
+`mbobook.Market` and `mbobook.MbpBuilder`, which remain the default and the
+reference; using it is always an explicit choice.
 
 ```python
 from mbobook.databento.batch import iter_batches, iter_mbp_records
@@ -63,7 +100,8 @@ for records in iter_mbp_records(store, depth=1):  # numpy, in Databento's layout
     ...
 ```
 
-Time per message, from the file on disk to the finished result, on one thread of an Intel Core i7-8650U laptop (ES, 2025-12-01, 14.4 million messages):
+Time per message, from the file on disk to the result, on one thread of an
+Intel Core i7-8650U laptop (CME E-mini S&P 500, one day, 14.4 million messages):
 
 | Task | Python | Rust | Speedup |
 |------|-------:|-----:|--------:|
@@ -71,32 +109,38 @@ Time per message, from the file on disk to the finished result, on one thread of
 | MBP-1 | 13,476 ns | 521 ns | 26x |
 | MBP-10 | 41,174 ns | 1,551 ns | 27x |
 
-Run `python tools/benchmark.py session.mbo.dbn.zst` to measure your own.
+`python tools/benchmark.py session.mbo.dbn.zst` measures your own.
 
-## Semantics
+## How the book works
 
 The book follows Databento's published
 [limit order book example](https://databento.com/docs/examples/order-book/limit-order-book),
 which the Python version started from (see [Credits](#credits)):
 
-- Books are keyed by `(instrument_id, publisher_id)`; each side is a
-  price-sorted map of levels, and each level keeps orders in priority order.
-- `T`, `F`, `N` leave the book unchanged; `R` clears it; `A`, `C`, `M` update it.
-- Price changes and size increases lose queue priority; size decreases keep it.
-  A modify for an unknown order is treated as an add.
-- A top-of-book event replaces its whole side; with no price it empties that
-  side. Top-of-book updates are not counted as orders.
-- The aggregated BBO is the max bid / min ask across publishers, with size and
-  order count summed only at that best price.
-- Events inconsistent with the book (duplicate add, cancel of an unknown order,
-  oversized cancel, wrong side or price, missing price, top-of-book cancel or
-  modify) raise `BookError` and leave the book unchanged.
+- Books are kept per instrument and publisher. Each side is a price-sorted map
+  of levels, and each level keeps its orders in priority order.
+- `A`, `C` and `M` change orders, `R` clears the book, and `T`, `F` and `N`
+  change nothing.
+- A price change or a size increase loses queue priority; a size decrease keeps
+  it. A modify of an unknown order is treated as an add.
+- A top-of-book update replaces its whole side, and with no price empties it.
+  It is not counted as an order.
+- The combined best bid and ask across publishers sums size and order count
+  only at the best price.
+- An event that does not fit the book raises `BookError` and changes nothing:
+  a duplicate add, a cancel of an unknown order, an oversized cancel, the wrong
+  side or price, a missing price, or a top-of-book cancel or modify.
 
 ## Validation
 
-Results are recorded in [docs/validation_log.md](docs/validation_log.md), an append-only log. Each pass rule is committed before the run it judges.
+Every check is recorded in [docs/validation_log.md](docs/validation_log.md), an
+append-only log in which each pass rule was committed before the run it judges,
+failures included.
 
-**MBP replication.** Generated MBP records are compared with Databento's own files by position, in every field. On 13 file pairs, every record matches except one rare kind:
+### Against Databento
+
+The MBP records `mbobook` generates are compared with Databento's own files by
+position, in every field. On 13 file pairs:
 
 | Files | All records | Without channel flush records |
 |-------|-------------|-------------------------------|
@@ -104,60 +148,53 @@ Results are recorded in [docs/validation_log.md](docs/validation_log.md), an app
 | CL, ZN, SR3: four MBP-1 pairs and four MBP-10 pairs | **Do not match** | Match |
 | Total | | 80,796,297 records, 0 differences |
 
-A *channel flush* record marks the end of an event that published a trade but did not change the book. Databento has confirmed that its historical files fill these in wrongly and leave some out ([public issue](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data)). `mbobook` generates what Databento says it intends, so it does not match those files exactly. The validator reports both comparisons.
+A *channel flush* record marks the end of an event that published a trade but
+did not change the book. Databento has confirmed that its historical files fill
+these in wrongly and leave some out
+([public issue](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data)).
+`mbobook` generates what Databento says it intends, so the validator reports
+both comparisons.
 
 Limits of this result:
 
-- **It has not been confirmed on unseen data.** Setting flush records aside was decided after looking at these files. An earlier version of the rules failed all six held-out tests, on CL, ZN and SR3 on 2026-11-12, because of these records. Those files are now development files.
-- It covers GLBX.MDP3 only, one instrument per file, and no Sunday sessions.
+- **It has not been confirmed on unseen data.** Flush records were set aside
+  after looking at these files, and an earlier version of the rules failed all
+  six held-out tests because of them.
+- It covers CME data (GLBX.MDP3) only, one instrument per file, and no Sunday
+  sessions.
 
-**Compare files downloaded together.** Databento reprocesses history. In August 2026, for example, the end-of-event flag on some GLBX events [moved](https://databento.com/blog/cme-normalization-changes-2026-07) from the last order record to a separate `N` record. An MBO file from before such a change will not reproduce an MBP file from after it, even though neither is wrong. So:
+**Compare files downloaded together.** Databento reprocesses its history. In
+August 2026, for example, the end of an event
+[moved](https://databento.com/blog/cme-normalization-changes-2026-07) to a
+separate `N` record, so an MBO file from before that will not reproduce an MBP
+file from after it. Download both files of a day together, note the
+`last_modified_date` that `metadata.get_dataset_condition` reports for it, and
+keep the SHA-256 values the validator prints.
 
-- Download the MBO and MBP files for a day at the same time.
-- Note the `last_modified_date` that Databento's `metadata.get_dataset_condition` reports for the day. This project has not found that date inside the files themselves.
-- Keep the SHA-256 values that the validator prints. They identify exactly which files a result covers.
+### Between the two engines
 
-**Equivalence of the two engines.** The Rust engine gives the same results as the Python engine: the same levels, resting orders and best prices on 26.6 million messages, and the same bytes for 38.5 million MBP records. Both are also checked on random streams, and on every possible small book. This says nothing about agreement with Databento, which is covered above.
+The Rust engine gives the same results as the Python engine: the same levels,
+resting orders and best prices on 26.6 million real messages, and the same
+bytes for 38.5 million MBP records. Both engines are also compared on 10,000
+random streams that include invalid events, and both are checked against a
+deliberately simple reference book on every book of up to three orders at two
+prices. None of this says anything about agreement with Databento.
 
-**Equivalence with the original engine.** Replaying full sessions through `mbobook` and through the engine it was extracted from gives identical results at every end-of-event boundary: the same aggregated BBO and the same per-publisher top-10 depth. Periodic deep checks also found identical full order queues.
+### Tests
 
-| Session | Messages | End-of-event checks | Differences |
-|---------|---------:|--------------------:|------------:|
-| GLBX.MDP3 ES (front month), one full day | 14,358,739 | 12,130,755 | 0 |
-| XNAS.ITCH single stock, one full day | 740,617 | 534,506 | 0 |
+`pytest` runs about 280 tests in about 30 seconds. `pytest -m "not data"` adds
+the largest exhaustive search and runs everything CI does, in about 90
+seconds. `cargo test --workspace` runs the Rust tests. CI runs on Linux and
+Windows with Python 3.12 and 3.13.
 
 ## Roadmap
 
 | Phase | Scope | Status |
 |-------|-------|--------|
-| 1 | Vendor-neutral core + Databento adapter | done |
-| 2 | MBP-1 / MBP-10 generation from MBO, checked against Databento | done: matches except for channel flush records; no held-out confirmation |
-| 3 | Rust core via PyO3, exact equivalence to the Python engine | done |
+| 1 | Vendor-neutral core and Databento adapter | done |
+| 2 | MBP-1 and MBP-10 generation, checked against Databento | done: matches except for channel flush records; no held-out confirmation |
+| 3 | Rust engine, identical to the Python one | done |
 | 4 | Descriptive microstructure analytics | planned |
-
-## Install (development)
-
-```bash
-python -m venv .venv
-.venv/Scripts/activate        # Windows; use `source .venv/bin/activate` elsewhere
-pip install "maturin>=1.16,<2"
-maturin develop --release --extras dev   # builds the Rust extension in place
-pre-commit install
-pytest
-```
-
-Building from source needs a [Rust toolchain](https://rustup.rs) (1.85 or
-later). Run `maturin develop` again after changing Rust code.
-
-Use `maturin develop` rather than `pip install -e .`. `databento` depends on
-`pip-system-certs`, which can print a message during pip's build step that
-makes the build fail.
-
-`pytest` skips the largest exhaustive search; `pytest -m "not data"` runs
-everything CI does, in about 90 seconds.
-
-The core depends only on `sortedcontainers`; install `mbobook[databento]` for
-the adapter.
 
 ## Data
 
