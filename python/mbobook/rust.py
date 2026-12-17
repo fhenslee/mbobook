@@ -1,8 +1,9 @@
 """The Rust engine, for replaying many events at once.
 
-It follows the same rules as :class:`mbobook.Market`, which remains the default
-and the reference. Importing this module is an explicit choice: the rest of
-mbobook never uses it, and nothing falls back from one engine to the other.
+It follows the same rules as :class:`mbobook.Market` and
+:class:`mbobook.MbpBuilder`, which remain the default and the reference.
+Importing this module is an explicit choice: the rest of mbobook never uses it,
+and nothing falls back from one engine to the other.
 
 It needs numpy; install ``mbobook[rust]``.
 """
@@ -15,14 +16,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 from mbobook._rust import Market as _Market
+from mbobook._rust import MbpBuilder as _MbpBuilder
 from mbobook.batch import EventBatch
 from mbobook.book import LevelPair, PriceLevel
 
-__all__ = ["Levels", "Market", "Orders"]
+__all__ = ["Levels", "Market", "MbpBuilder", "MbpUpdates", "Orders"]
 
 
 class Levels(NamedTuple):
-    """Levels recorded at the ``is_last`` rows of a batch.
+    """Levels recorded at some rows of a batch.
 
     ``rows`` gives the batch row of each record. The other arrays have one row
     per record and one column per depth, best first. Where ``has_bid`` or
@@ -38,6 +40,24 @@ class Levels(NamedTuple):
     ask_px: NDArray[np.int64]
     ask_sz: NDArray[np.uint64]
     ask_ct: NDArray[np.uint32]
+
+
+class MbpUpdates(NamedTuple):
+    """MBP updates as columns, one row per update.
+
+    The columns match the fields of :class:`mbobook.MbpUpdate`. ``action`` and
+    ``side`` hold character codes, as in :class:`~mbobook.batch.EventBatch`, and
+    ``price`` is zero where ``has_price`` is false. ``levels.rows`` gives the
+    batch row of the event that triggered each update.
+    """
+
+    action: NDArray[np.uint8]
+    side: NDArray[np.uint8]
+    price: NDArray[np.int64]
+    has_price: NDArray[np.bool_]
+    size: NDArray[np.uint32]
+    depth: NDArray[np.uint64]
+    levels: Levels
 
 
 class Orders(NamedTuple):
@@ -129,3 +149,22 @@ class Market:
     ) -> int | None:
         """Size ahead of an order at its price, or ``None`` if it is not there."""
         return self._market.queue_position(instrument_id, publisher_id, order_id)
+
+
+class MbpBuilder:
+    """Turn batches of MBO events into MBP-``depth`` updates.
+
+    It follows the emission rules in :mod:`mbobook.mbp`. Batches can be split
+    anywhere, and errors behave as they do in :class:`Market`.
+    """
+
+    def __init__(self, depth: int = 1) -> None:
+        if depth < 1:
+            raise ValueError(f"depth must be >= 1, got {depth}")
+        self.depth = depth
+        self._builder = _MbpBuilder(depth)
+
+    def apply(self, batch: EventBatch) -> MbpUpdates:
+        """Apply ``batch`` and return the updates it publishes."""
+        updates, recorded = self._builder.apply(batch)
+        return MbpUpdates(*updates, _levels(recorded))

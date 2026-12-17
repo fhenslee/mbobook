@@ -53,4 +53,8 @@ pub struct Event {
     /// A top-of-book update from a venue that does not publish individual
     /// orders. It replaces the whole side and is not counted as an order.
     pub is_tob: bool,
+    /// The last event of an exchange event, after which the book is consistent.
+    pub is_last: bool,
+    /// Part of a replay of the book's state, not a new change.
+    pub is_snapshot: bool,
 }

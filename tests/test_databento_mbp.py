@@ -10,8 +10,10 @@ import pytest
 
 db = pytest.importorskip("databento")
 dbn = pytest.importorskip("databento_dbn")
+np = pytest.importorskip("numpy")
 
 from mbobook.databento import to_event  # noqa: E402
+from mbobook.databento.batch import iter_mbp_records, mbp_dtype  # noqa: E402
 from mbobook.databento.mbp import iter_mbp, to_mbp_msg, write_mbp  # noqa: E402
 from mbobook.databento.validate import (  # noqa: E402
     compare_records,
@@ -198,3 +200,32 @@ def test_end_marker_supplies_header_fields_and_change_supplies_the_rest() -> Non
     assert (rec.ts_event, rec.ts_recv, rec.sequence) == (1003, 2003, 3)
     assert int(rec.flags) == F_LAST
     assert rec.levels[0].bid_sz == 3
+
+
+# ---- the Rust engine's batch path -------------------------------------------
+
+
+@pytest.mark.parametrize("depth", [1, 10])
+def test_batch_records_are_the_same_bytes(tmp_path: Path, depth: int) -> None:
+    path = tmp_path / "mbo.dbn"
+    write_mbo(path, session())
+    expected = b"".join(bytes(r) for r in iter_mbp(session(), depth))
+    for count in (1, 3, 100):
+        store = db.DBNStore.from_file(path)
+        parts = list(iter_mbp_records(store, depth, count))
+        assert b"".join(p.tobytes() for p in parts) == expected
+
+
+@pytest.mark.parametrize(("depth", "cls"), [(1, "MBP1Msg"), (10, "MBP10Msg")])
+def test_batch_layout_matches_databento(depth: int, cls: str) -> None:
+    assert mbp_dtype(depth) == np.dtype(getattr(dbn, cls)._dtypes)
+
+
+def test_batch_rejects_other_depths_and_sizes_that_do_not_fit(tmp_path: Path) -> None:
+    path = tmp_path / "mbo.dbn"
+    largest = 2**32 - 1
+    write_mbo(path, [mbo(A, BID, PX, largest, oid, oid) for oid in (1, 2)])
+    with pytest.raises(ValueError, match="depth"):
+        next(iter_mbp_records(db.DBNStore.from_file(path), 3))
+    with pytest.raises(OverflowError, match="bid size"):
+        next(iter_mbp_records(db.DBNStore.from_file(path), 1))

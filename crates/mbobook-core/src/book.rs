@@ -224,13 +224,16 @@ impl Book {
     /// The top `depth` levels of both sides, best first.
     #[must_use]
     pub fn snapshot(&self, depth: usize) -> Vec<LevelPair> {
+        self.pairs(depth).collect()
+    }
+
+    /// [`Book::snapshot`], without collecting the levels.
+    pub(crate) fn pairs(&self, depth: usize) -> impl Iterator<Item = LevelPair> {
         let (mut bids, mut asks) = (self.levels(Side::Bid), self.levels(Side::Ask));
-        (0..depth)
-            .map(|_| LevelPair {
-                bid: bids.next(),
-                ask: asks.next(),
-            })
-            .collect()
+        (0..depth).map(move |_| LevelPair {
+            bid: bids.next(),
+            ask: asks.next(),
+        })
     }
 
     /// The resting order with this ID.

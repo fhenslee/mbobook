@@ -1,4 +1,7 @@
-"""MbpBuilder emission rules, one test per observed rule."""
+"""MbpBuilder emission rules, one test per observed rule.
+
+Every test runs against both engines.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +13,16 @@ from mbobook.mbp import MbpBuilder
 
 PX = 100_000_000_000
 TICK = 250_000_000
+
+
+@pytest.fixture(autouse=True, params=["python", "rust"])
+def engine(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``MbpBuilder`` in this module mean each engine in turn."""
+    if request.param == "rust":
+        pytest.importorskip("numpy")
+        from engine_compare import RustBuilderByEvent
+
+        monkeypatch.setitem(globals(), "MbpBuilder", RustBuilderByEvent)
 
 
 def ev(
