@@ -47,7 +47,7 @@ DBN file ─► numpy chunk ─► adapter maps columns ─► Rust: book + MBP 
 - Orders live in one slab, with a `HashMap` from order ID to slot.
 - Each level is a linked list through the slab. Databento's example scans a `VecDeque` to find an order. The Python engine already avoids that scan, and the port should not bring it back.
 
-**Packaging.** `maturin` replaces `hatchling`, building one `abi3` wheel per platform for Python 3.12 and later. CI adds `cargo fmt`, `clippy` and `cargo test`. Building from source will need a Rust toolchain.
+**Packaging.** `maturin` replaces `hatchling`, building one `abi3` wheel per platform for Python 3.12 and later. CI adds `cargo fmt`, `clippy` and `cargo test`. Building from source will need a Rust toolchain. Wheels built on a personal machine contain local file paths, including the user name, so only wheels built in CI should ever be published.
 
 ## Behaviour to preserve
 
