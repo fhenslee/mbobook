@@ -747,3 +747,20 @@ All 52 flush counts equal the predictions in the registration.
 **What this supports.** On these files, flush records are the only ones that differ from Databento's: 80,796,297 other records match in every field. That includes U2, U3 and U4, which had never been traced. The six failures of U1-U6 are therefore fully explained by flush records, which Databento has confirmed it fills in wrongly.
 
 **What it does not.** These are development files. "Without flush records" was defined after seeing them, so the claim needs its own held-out day. No result here covers venues other than GLBX.MDP3, files with several instruments, or Sunday sessions.
+
+## 2026-12-17: Result — engine equivalence after the flush rule (X2)
+
+Run once, on the code of commit `d1959fe`. Cost: $0. **PASS:** 0 differences.
+
+| Check | Data | Records compared |
+|---|---|---:|
+| R1 | 10,000 random streams: books / MBP at depths 1, 3 and 10 | 750,332 / 2,031,310 |
+| R3 | CL 2026-03-11 MBP-1 / MBP-10 | 2,791,476 / 3,983,710 |
+| R3 | CL 2026-11-12 MBP-1 / MBP-10 | 2,316,497 / 3,033,375 |
+| R3 | ZN 2026-11-12 MBP-1 / MBP-10 | 4,031,860 / 5,282,673 |
+| R3 | SR3 2026-11-12 MBP-1 / MBP-10 | 633,822 / 733,544 |
+| R4 | NQ 2026-10-14 MBP-1 | 15,651,499 |
+
+Rust and Python generate the same 38,458,456 records, to the byte. The MBP-1 counts are higher than before the rule change by 78 (CL March), 12 (CL November) and 2 (ZN), the events where only levels below the best price changed.
+
+**Decision, 2026-12-17.** No more data will be bought for this project. The claim that only flush records differ therefore rests on development files and has no held-out confirmation.

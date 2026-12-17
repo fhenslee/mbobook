@@ -26,7 +26,7 @@ for event in iter_events(db.DBNStore.from_file("session.mbo.dbn.zst")):
 
 ### Market-by-price from market-by-order
 
-`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files, with known gaps (see [Validation](#validation)); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
+`MbpBuilder` turns MBO events into MBP-N updates (the top N levels, published when they change). It follows emission rules inferred from Databento's MBP files and its notices (see [Validation](#validation) for how well they match); see [`mbobook/mbp.py`](python/mbobook/mbp.py).
 
 ```python
 from mbobook import MbpBuilder
@@ -95,14 +95,20 @@ The book follows Databento's published
 
 Results are recorded in [docs/validation_log.md](docs/validation_log.md), an append-only log. Each pass rule is committed before the run it judges.
 
-**MBP replication.** Generated MBP records are compared with Databento's own file by position, field by field. A test passes only if both have the same number of records and none differ. **Replication is not exact in general yet:**
+**MBP replication.** Generated MBP records are compared with Databento's own files by position, in every field. On 13 file pairs, every record matches except one rare kind:
 
-| Files | Role | Result |
-|-------|------|--------|
-| ES, NQ, CL: five MBP-1 and two MBP-10 comparisons, each between files of the same Databento version | Development: used to infer the rules | 0 differences in 64,797,878 records |
-| CL, ZN, SR3 on 2026-11-12, each at MBP-1 and MBP-10 | Held out: first run on unseen files | All six fail |
+| Files | All records | Without channel flush records |
+|-------|-------------|-------------------------------|
+| ES, NQ: four MBP-1 pairs and one MBP-10 pair | Match | Match |
+| CL, ZN, SR3: four MBP-1 pairs and four MBP-10 pairs | **Do not match** | Match |
+| Total | | 80,796,297 records, 0 differences |
 
-The failures come from one rare kind of record, which Databento calls a *channel flush*: it marks the end of an event that published a trade but did not change the book. Databento has confirmed that its historical files fill these in wrongly and leave some out ([public issue](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data)). `mbobook` generates what Databento says it intends, so it does not match those files exactly. The validator therefore reports two comparisons: one of all records, and one with flush records set aside, in which every other record must match.
+A *channel flush* record marks the end of an event that published a trade but did not change the book. Databento has confirmed that its historical files fill these in wrongly and leave some out ([public issue](https://issues.databento.com/roadmap/glbxmdp3-mbp-channel-flush-events-with-no-change-to-the-book-carry-incorrect-actionpricesize-in-historical-data)). `mbobook` generates what Databento says it intends, so it does not match those files exactly. The validator reports both comparisons.
+
+Limits of this result:
+
+- **It has not been confirmed on unseen data.** Setting flush records aside was decided after looking at these files. An earlier version of the rules failed all six held-out tests, on CL, ZN and SR3 on 2026-11-12, because of these records. Those files are now development files.
+- It covers GLBX.MDP3 only, one instrument per file, and no Sunday sessions.
 
 **Compare files downloaded together.** Databento reprocesses history. In August 2026, for example, the end-of-event flag on some GLBX events [moved](https://databento.com/blog/cme-normalization-changes-2026-07) from the last order record to a separate `N` record. An MBO file from before such a change will not reproduce an MBP file from after it, even though neither is wrong. So:
 
@@ -124,7 +130,7 @@ The failures come from one rare kind of record, which Databento calls a *channel
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Vendor-neutral core + Databento adapter | done |
-| 2 | MBP-1 / MBP-10 generation from MBO, record-exact vs. Databento | in progress: exact on development files, held-out tests fail |
+| 2 | MBP-1 / MBP-10 generation from MBO, checked against Databento | done: matches except for channel flush records; no held-out confirmation |
 | 3 | Rust core via PyO3, exact equivalence to the Python engine | done |
 | 4 | Descriptive microstructure analytics | planned |
 
