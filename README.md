@@ -17,15 +17,26 @@ and Rust.
 The core is vendor-neutral: it consumes a small event type of its own, and all
 Databento conversion lives in `mbobook.databento`.
 
-> **Status:** early development (v0.1.0.dev0). Nothing is published to PyPI.
+> **Status:** early development (version 0.1.0). The API may change before 1.0.
 
 ## Install
 
-Requires Python 3.12 or later and a [Rust toolchain](https://rustup.rs) (1.85
-or later) to build from source.
+```bash
+pip install "mbobook[databento,rust]"
+```
+
+That installs everything: the order book, the Databento adapter and the Rust
+engine. Prebuilt packages cover Linux, Windows and macOS (Intel and Apple
+silicon), for Python 3.12 and later. Plain `pip install mbobook` gives the
+Python order book alone, which needs only `sortedcontainers`.
+
+### From source
+
+Building from source needs a [Rust toolchain](https://rustup.rs) (1.85 or
+later).
 
 ```bash
-git clone <this repository> && cd mbobook
+git clone https://github.com/fhenslee/mbobook && cd mbobook
 python -m venv .venv
 source .venv/bin/activate          # on Windows: .venv\Scripts\activate
 pip install "maturin>=1.16,<2"
@@ -35,9 +46,7 @@ pytest
 
 Use `maturin develop`, not `pip install -e .`: `databento` depends on
 `pip-system-certs`, which can break pip's isolated build step. Run
-`maturin develop` again after changing Rust code. The Python core needs only
-`sortedcontainers`; the Databento adapter and the Rust engine also need
-`databento` and `numpy`.
+`maturin develop` again after changing Rust code.
 
 ## Usage
 
