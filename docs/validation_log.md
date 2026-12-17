@@ -645,3 +645,16 @@ Times are per message. These are single-machine figures on a laptop processor; o
 **Test.** Run it once on each of the 13 file pairs of G1-G7 and U1-U6, and compare with the output saved from those runs, which used the Python validator.
 
 **Pass rule.** For every pair the record counts, the number of differing records, the count for each field, and the first ten examples in full are equal to the saved output. The U tests must therefore fail in exactly the same way. Cost: $0.
+
+## 2026-12-16: Result — validator on the Rust engine (W1)
+
+Run once, on commit `e146250`. Cost: $0. **PASS:** all 13 reports equal the saved ones, including every field count and example.
+
+| Pairs | Outcome against Databento, as before | Report |
+|---|---|---|
+| G1-G7 | Pass, 0 differing records | Same |
+| U1-U6 | Fail | Same counts, fields and examples |
+
+Comparing all 13 pairs took 146 seconds in total, with the slowest (G7, ES MBP-10) at 34 seconds. The saved runs took between 48 and 4,141 seconds each. They ran up to four at a time, so the two sets of times are not a fair benchmark; B1 is.
+
+This reruns known results with a faster tool. It adds no evidence about the emission rules.
