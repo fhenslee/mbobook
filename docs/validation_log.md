@@ -768,3 +768,79 @@ Rust and Python generate the same 38,458,456 records, to the byte. The MBP-1 cou
 ## 2026-12-17: Commit IDs changed
 
 Before first publication, every commit was rewritten to change the author's email address. The contents, dates and messages are unchanged, but every commit ID changed. The IDs cited in the entries above are the old ones; [commit_ids.md](commit_ids.md) maps each to its new ID.
+
+## 2026-12-17: Registration — the full book against Databento's daily snapshots (K1, K2, K3)
+
+**Claim under test.** After replaying a day of MBO, the book holds exactly the resting orders that Databento says are resting. Until now every check of the book went through MBP-1 or MBP-10, which see at most ten levels and only their totals and counts. This one compares every order at every depth.
+
+**Reference.** GLBX.MDP3 MBO starts each UTC day with a snapshot: a Clear record (`action = R`), then one Add per resting order, all with `F_SNAPSHOT`. When a file spans a midnight, the next day's snapshot appears partway through it, after a full session of live records. The book before that Clear can therefore be compared with the snapshot's Adds. The snapshot comes from the venue's own restatement of the book, not from replaying records, so it shares nothing with mbobook.
+
+**What has been seen so far.** Only where the snapshot runs are, in one file (CLH2, 2022-02-15 to 2022-02-16): a Clear and 1,976 Adds at 2022-02-15 00:00, and a Clear and 2,001 Adds at 2022-02-16 00:00, at row 5,452,737. No book has been built or compared on any of these files.
+
+**Definitions.**
+
+- The *snapshot* at a boundary is the first Clear with `F_SNAPSHOT` whose `ts_recv` is at or after that UTC midnight, together with the unbroken run of `F_SNAPSHOT` records that follows it. Its Adds give the *reference*: `order_id`, side, price and size of each order.
+- The *book under test* is the book after the last record before that Clear. The whole file is replayed from its first record, using the normal `apply`. The reference is built directly from the raw Add records, not with `mbobook.book`.
+- A boundary is *untestable* if the file has no such snapshot.
+
+**K1: the order set (pass rule, Python engine).** At every boundary, the book under test and the reference hold the same set of `order_id`s, and each order has the same side, price and size in both. The pass rule is 0 orders missing, 0 extra and 0 different, and no `BookError` anywhere in any file. Equal orders imply equal levels at every depth, so level totals and counts are not checked separately.
+
+**K2: the Rust engine (pass rule).** The same comparison with the Rust engine (`mbobook.rust.Market.get_orders`) also passes K1. At every boundary its orders equal the Python book's in content and in order: side, price, then queue position.
+
+**K3: queue order (reported, not gated).** For each price level, the order of the reference's Adds is compared with the book's queue order. The count of levels where they differ is reported. This is not a pass rule, because Databento's documentation does not say that snapshot Adds come in priority order. K3 can show agreement but cannot show a fault.
+
+**Also reported for each boundary:**
+- the records replayed since the previous Clear, which is the stretch the comparison covers
+- whether the last record before the Clear carries `F_LAST`
+- the number of Modify records for an order ID the book does not hold, outside snapshot runs
+- the number of other Clear records in the file
+
+The book turns an unknown-ID Modify into an Add, as Databento's own example does. That is not gated. A Modify carries the order's full side, price and size, so it cannot hide a missing order from K1. It can only affect queue order, which K3 covers.
+
+**Verdict.** Each boundary is PASS, FAIL or UNTESTABLE. K1 and K2 pass only if all 27 boundaries pass. If some are untestable and none fails, the verdict is INCOMPLETE, with the count tested.
+
+**Data: the 27 boundaries.** Every owned MBO file that spans a UTC midnight. All are single CL futures contracts, requested by instrument ID, and no mbobook test has used them before. Each file starts at 00:00 UTC on its first day and ends at 21:00 or 22:00 UTC the next day. The boundary is the midnight between them. Cost: $0.
+
+| # | Boundary (00:00 UTC) | Day | Contract | Instrument ID | Modified | SHA-256 |
+|---:|---|---|---|---:|---|---|
+| 1 | 2022-01-20 | Thu | CLH2 | 237359 | 2026-09-04 | `1c8405e42c1ecb62ea983396d7aa23f0b28eb0566bceffb76dfc84060c4b30be` |
+| 2 | 2022-02-16 | Wed | CLH2 | 237359 | 2026-09-04 | `24a507eca42e91c2803e267ff6c84458606ec2623d411f14e586f2cca8fd4b3c` |
+| 3 | 2022-02-17 | Thu | CLH2 | 237359 | 2026-08-31 | `7806667df725e1fe5894e9de9fbc98f7cad834652f2d993fe19f0e255613452a` |
+| 4 | 2022-05-02 | Mon | CLM2 | 351646 | 2026-08-31 | `0fdd48c43de5f6745cde3474da3526fc840731388604ad8316df9b4602b64f47` |
+| 5 | 2022-06-28 | Tue | CLQ2 | 267259 | 2026-08-31 | `a1ff0e429ec0a24089df9cc84cb202c5f60fbfaba8cd27dd14166ab132d9f9cb` |
+| 6 | 2022-08-10 | Wed | CLU2 | 660803 | 2026-08-31 | `2af88558c27d693a86e324a6f1125fd0513efa053200e242b8a5366fba648d51` |
+| 7 | 2022-09-27 | Tue | CLX2 | 248412 | 2026-08-31 | `a2a5d40fb73468e00f0370fd6e9d25c03381c48cf917d8157cc058774102899b` |
+| 8 | 2022-11-23 | Wed | CLF3 | 93419 | 2026-08-31 | `bfd64ce83393f95a2b4f687a342bb855ba432a7a63ba6ec4d70ce4010dbf2891` |
+| 9 | 2022-12-08 | Thu | CLF3 | 93419 | 2026-09-01 | `3f30b111b473a3b209793fababd42710801822a46beb64593db833f54cf70e10` |
+| 10 | 2023-01-04 | Wed | CLG3 | 255319 | 2026-08-31 | `19b9065b0fde886e10960b4242fec07f755e71e91258f2954be665333fa47b62` |
+| 11 | 2023-01-17 | Tue | CLG3 | 255319 | 2026-08-30 | `a4d528ed23ea5afca967a70d3cda7e0c3997987fecf5e24962fd054f16c27be1` |
+| 12 | 2023-01-24 | Tue | CLH3 | 701062 | 2026-08-30 | `6d9112b8e96c94b4e8b768e99125962a8c1811e140bcdf595947d5336ce2222c` |
+| 13 | 2023-03-13 | Mon | CLJ3 | 478168 | 2026-08-31 | `d9367286d01e598f63f8534896209104af150763327588acb72d60f58c0f360d` |
+| 14 | 2023-05-23 | Tue | CLN3 | 679928 | 2026-08-31 | `4a4f508dea3af1e76f3ecdfe6b74075b55727ceaf24a39b5b1251f9e6f93fad7` |
+| 15 | 2023-07-07 | Fri | CLQ3 | 487604 | 2026-08-31 | `af499e6a760f24b619afae124a66e02a545deac8ac8d973a66ab96195a703f46` |
+| 16 | 2023-08-21 | Mon | CLV3 | 72299 | 2026-08-30 | `18b001e4bce5187d00cd53c066f98af083372a740772fdae4f5c449279b1f19c` |
+| 17 | 2023-11-02 | Thu | CLZ3 | 215236 | 2026-08-31 | `1780a67ef828db5afdd0f856e49295f866d115e98175be6c5cec26b2820b7bd5` |
+| 18 | 2023-11-06 | Mon | CLZ3 | 215236 | 2026-08-31 | `5741e5a39b466a1a11edf6487d07cb63178006791d4de8a7f1a3cab6af6ad82b` |
+| 19 | 2023-12-28 | Thu | CLG4 | 686071 | 2026-08-31 | `ebc86f4f1f89cd5f41b267d2eced1722646c8dbea1743cc119d3812cbd427815` |
+| 20 | 2024-01-09 | Tue | CLG4 | 686071 | 2026-08-29 | `6016dc31c1b419821d0c4b971a54f2196273f9a5f9485d674b07341f21d94a69` |
+| 21 | 2024-01-25 | Thu | CLH4 | 463194 | 2026-08-29 | `43ab447fbf0216221a483c547509c7e2b5be3b18492c0683e88eb2d1b0779650` |
+| 22 | 2024-02-14 | Wed | CLH4 | 463194 | 2026-08-29 | `8e68991e6f95ff3d81fa40f7d53b793a6e4017bd37036fab6ea6d48a93b61643` |
+| 23 | 2024-02-28 | Wed | CLJ4 | 270851 | 2026-08-28 | `21ae02ed1514156e9041d61e34c0369e3b7b7ece82025a01c177694eae490178` |
+| 24 | 2024-03-22 | Fri | CLK4 | 109044 | 2026-08-29 | `9604baf3c6f69aa548bc59d3e5b1f361a71a90753c3a48741e792b5f864232a0` |
+| 25 | 2024-04-29 | Mon | CLM4 | 320510 | 2026-08-29 | `7efd5281e708b25bff7f93e385507c6bb91e8eab37777bca504e2bcd8c97741a` |
+| 26 | 2024-05-10 | Fri | CLM4 | 320510 | 2026-08-29 | `eb028980e49a4c131d274b5b153897a0af27312db55269ed15f2909967615f31` |
+| 27 | 2024-06-05 | Wed | CLN4 | 200430 | 2026-08-29 | `f89cfe777e6df21743ad5454ad817625b82eeb0b7b569dd4ecf4dd47d444c4d5` |
+
+"Modified" is the latest date Databento reports for the file's days, from the audit run on 2026-12-17. All 27 files were downloaded on 2026-10-23, after that date.
+
+**Vintages.**
+
+- **The files are all current.** The 2026-12-17 audit marks all 27 `current`. Each was downloaded after Databento's August 2026 reprocess, so each has the separate `N` end-of-event record. The book ignores `N` records, and the comparison does not depend on `F_LAST`, so this affects only the `F_LAST` count reported above.
+- **Vintage is checked again before the run.** The audit is rerun first. Any file then marked `stale` or `uncertain` is still run, but it is reported separately and left out of the K1 and K2 verdicts. The validator prints each file's SHA-256, and a result applies only to the file with that hash.
+- **The channel-flush fix does not apply.** It concerns MBP records, which this test does not use. Its cutover (2026-09-05) is also later than every day here.
+
+**Known issues.** No day here is on the degraded list (2025-09-17, 2025-09-24, 2025-11-28) or covered by issues #168, #179 or #155. Issue #155 concerns Sunday restatements, but only since 2025-12-07. Five boundaries (4, 13, 16, 18, 25) are on a Monday, with a book built from the Sunday open; they are also reported as a group. The earlier review read only 39 of the tracker's 175 issues, so an issue covering 2022-2024 CL MBO could exist unseen.
+
+**If K1 fails.** No more data will be bought, so any fix would be checked on these same files. A result after a fix will be labeled a development result, not a held-out one.
+
+**Code.** A new script, `tools/snapshot_check.py`, is written after this commit. It runs once, on the commit that adds it, and that commit ID is recorded with the result.
