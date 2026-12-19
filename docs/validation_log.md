@@ -844,3 +844,40 @@ The book turns an unknown-ID Modify into an Add, as Databento's own example does
 **If K1 fails.** No more data will be bought, so any fix would be checked on these same files. A result after a fix will be labeled a development result, not a held-out one.
 
 **Code.** A new script, `tools/snapshot_check.py`, is written after this commit. It runs once, on the commit that adds it, and that commit ID is recorded with the result.
+
+## 2026-12-18: Result — the full book against Databento's daily snapshots (K1, K2, K3)
+
+Run once, on commit `a64d5ea`, with `tools/snapshot_check.py --jobs 4`. Cost: $0. Before the run, the audit was repeated and all 27 files were still `current`, so none was set aside. Every file's SHA-256 matched the registered table.
+
+**K1: PASS. K2: PASS.** All 27 boundaries pass; none was untestable.
+
+| | Count |
+|---|---:|
+| MBO records replayed | 204,722,340 |
+| Records between the previous Clear and a boundary (the stretch compared) | 91,941,772 |
+| Orders compared (snapshot Adds) | 53,051 |
+| Orders missing, extra or different, Python / Rust | 0 / 0 |
+| Books where Rust differs from Python | 0 |
+| `BookError`, Python / Rust | 0 / 0 |
+| Price levels compared for queue order (K3) | 19,659 |
+| Levels whose queue order differs (K3) | 0 |
+
+Per boundary, the snapshot held between 1,368 and 2,764 orders.
+
+**Also reported.**
+- At every boundary the snapshot Clear has `ts_recv` exactly 00:00:00 UTC. The snapshot runs contain only Adds after the Clear.
+- The record before each Clear carries `F_LAST`.
+- No file has a Modify for an unknown order ID outside snapshot runs, or a Clear other than the file's first record and its boundary.
+- The 22 boundaries on Tuesday to Friday each compare a session of 1,904,950 to 6,019,200 records.
+- The five Monday boundaries (4, 13, 16, 18, 25) compare much less: 31,192 to 120,545 records. Each file starts with Sunday's 00:00 snapshot, so only the Sunday evening session lies between it and Monday's.
+
+**What this supports.** On these 27 days, both engines rebuild Databento's GLBX book exactly at every depth after a session of live records: every order, with its side, price and size. The comparison is against the venue's restatement, not against anything derived from mbobook. These files had never been used by mbobook, and no rule was changed for them, so this is a held-out result.
+
+**K3.** Queue order agreed at every level. That is consistent with snapshot Adds being listed in priority order, and with the book keeping priority correctly. But Databento does not document the snapshot's order, so it stays a reported observation, not a passed test.
+
+**What it does not cover.**
+- Venues other than GLBX.MDP3, and products other than CL futures.
+- Days after 2024-06-05, including the period of issue #155 (Sunday restatements since 2025-12-07).
+- Files holding several instruments.
+- The book at any time other than 00:00 UTC.
+- The order-level state of anything outside the book, such as fills and trades.
