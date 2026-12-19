@@ -5,6 +5,9 @@ and Rust.
 
 - **Rebuilds the full order book** (every order, in queue priority) from MBO
   events, for any number of instruments and venues.
+- **Checks the whole book against the exchange's own restatement.** At 27
+  held-out midnights, after a session of live messages, both engines hold
+  exactly the 53,051 orders in Databento's daily snapshot.
 - **Generates market-by-price data** (MBP-1 and MBP-10) from the book, in
   Databento's record format.
 - **Checks its output against Databento's own MBP files**, field by field. On
@@ -146,7 +149,27 @@ Every check is recorded in [docs/validation_log.md](https://github.com/fhenslee/
 append-only log in which each pass rule was committed before the run it judges,
 failures included.
 
-### Against Databento
+### The full book, against Databento's daily snapshots
+
+Databento's CME MBO data starts each UTC day with a snapshot: one record for
+every resting order, restated from the exchange rather than replayed. Replaying
+a file through the previous day and comparing with that snapshot checks every
+order at every depth, independently of mbobook.
+
+| Files | Boundaries | Orders compared | Differences |
+|-------|-----------:|----------------:|------------:|
+| CL futures, 2022 to 2024, never used before (held-out) | 27 | 53,051 | 0, on both engines |
+
+Queue order within each price level also agreed, at all 19,659 levels. That is
+reported but not counted as a test, because Databento does not document that
+snapshots list orders in priority order.
+
+Limits of this result: CL futures on GLBX.MDP3 only, one instrument per file,
+and the book only at 00:00 UTC. Five of the boundaries follow only a Sunday
+evening session. `python tools/snapshot_check.py FILE.mbo.dbn.zst` runs the
+check on your own files that span a UTC midnight.
+
+### Market-by-price data, against Databento
 
 The MBP records `mbobook` generates are compared with Databento's own files by
 position, in every field. On 13 file pairs:
@@ -178,7 +201,9 @@ August 2026, for example, the end of an event
 separate `N` record, so an MBO file from before that will not reproduce an MBP
 file from after it. Download both files of a day together, note the
 `last_modified_date` that `metadata.get_dataset_condition` reports for it, and
-keep the SHA-256 values the validator prints.
+keep the SHA-256 values the validator prints. Known vendor problems, and how
+mbobook handles each, are listed in
+[docs/known_vendor_issues.md](https://github.com/fhenslee/mbobook/blob/main/docs/known_vendor_issues.md).
 
 ### Between the two engines
 
@@ -204,6 +229,13 @@ Windows with Python 3.12 and 3.13.
 | 2 | MBP-1 and MBP-10 generation, checked against Databento | done: matches except for channel flush records; no held-out confirmation |
 | 3 | Rust engine, identical to the Python one | done |
 | 4 | Descriptive microstructure analytics | planned |
+
+## Contributing
+
+[AGENTS.md](https://github.com/fhenslee/mbobook/blob/main/AGENTS.md) covers
+building, testing, the rules both engines must keep, and how checks are
+registered in the validation log. It is written for AI coding agents and people
+alike.
 
 ## Data
 

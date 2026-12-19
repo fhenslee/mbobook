@@ -5,6 +5,17 @@ All notable changes are listed here. The format follows
 [Semantic Versioning](https://semver.org/). Until version 1.0, a minor version
 may change the API.
 
+## [Unreleased]
+
+### Documentation
+
+- The full book is checked against Databento's daily MBO snapshots:
+  `tools/snapshot_check.py`, and a held-out result in the README.
+- `docs/known_vendor_issues.md` lists Databento problems that affect this
+  package and how each is handled.
+- `AGENTS.md` gives guidance for using and working on mbobook, for AI coding
+  agents and people.
+
 ## [0.1.0] - 2026-12-17
 
 The first release.
@@ -42,4 +53,5 @@ The first release.
 - Parts of `mbobook/book.py` come from Databento's published example. See
   Credits in the README.
 
+[Unreleased]: https://github.com/fhenslee/mbobook/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/fhenslee/mbobook/releases/tag/v0.1.0
